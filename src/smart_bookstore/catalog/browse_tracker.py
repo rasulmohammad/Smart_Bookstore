@@ -21,11 +21,15 @@ class BrowseView(TypedDict):
 
 
 class BrowseTracker:
-    """Record book visits and provide browsing statistics."""
+    """Record book visits and provide browsing statistics.
 
-    def __init__(self, store: JsonStore) -> None:
+    The browse-log lock coordinates tracker instances within one process.
+    """
+
+    def __init__(self, store: JsonStore, *, catalog: SearchService | None = None) -> None:
+        """Use the supplied catalog if it reads from the same data directory."""
         self._store = store
-        self._catalog = SearchService(store)
+        self._catalog = SearchService(store) if catalog is None else catalog
 
     def log_view(self, user_id: int | None, book_id: int) -> bool:
         """Record a visit if the book is in the catalog."""
@@ -33,7 +37,7 @@ class BrowseTracker:
             return False
 
         with _browse_log_lock:
-            views = self._read_views()
+            views = self.read_views()
             next_id = max((view["view_id"] for view in views), default=0) + 1
             views.append(
                 {
@@ -51,7 +55,7 @@ class BrowseTracker:
         if user_id is None:
             return []
 
-        visits = (view for view in self._read_views() if view["user_id"] == user_id)
+        visits = (view for view in self.read_views() if view["user_id"] == user_id)
         return sorted(
             visits,
             key=lambda view: (datetime.fromisoformat(view["viewed_at"]), view["view_id"]),
@@ -60,7 +64,7 @@ class BrowseTracker:
 
     def view_counts(self) -> Counter[int]:
         """Count all recorded visits by book, including anonymous visits."""
-        return Counter(view["book_id"] for view in self._read_views())
+        return Counter(view["book_id"] for view in self.read_views())
 
     def least_viewed(self, n: int) -> list[int]:
         """Return up to n current book IDs, ordered by fewest visits."""
@@ -71,5 +75,6 @@ class BrowseTracker:
         counts = self.view_counts()
         return sorted(book_ids, key=lambda book_id: (counts[book_id], book_id))[:n]
 
-    def _read_views(self) -> list[BrowseView]:
+    def read_views(self) -> list[BrowseView]:
+        """Read an unordered snapshot of all recorded views."""
         return self._store.read("browse_log", default=[])
