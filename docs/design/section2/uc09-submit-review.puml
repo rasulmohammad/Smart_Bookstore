@@ -1,0 +1,40 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-09  Submit Book Comment & Star Rating
+
+actor "User (VS/RC/VC/SU)" as U
+participant "Book Detail View" as GUI #607D8B
+participant "ReviewService\n(S4)" as RS #8E24AA
+participant "OrderHistory\n(S3)" as OH #F9A825
+database "reviews.json /\nbooks.json" as DB
+
+U -> GUI : submit review text + 1-5 stars
+GUI -> RS : submit_review(user, book, stars, text)
+RS -> OH : has_purchased(user_id, book_id)
+OH --> RS : true / false
+RS -> RS : weight = higher if the user bought the book
+note right of RS : taboo scan and blocking happen in UC-10
+alt save fails
+  RS --> GUI : error, review not saved
+else duplicate submission
+  RS --> GUI : ignored, already submitted
+else saved
+  RS -> DB : store review + weighted rating
+  RS --> GUI : saved
+  GUI --> U : show comment and stars
+end
+@enduml

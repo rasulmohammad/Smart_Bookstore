@@ -1,100 +1,94 @@
 @startuml
-allowmixing
-skinparam dpi 130
+skinparam dpi 140
 skinparam shadowing false
 skinparam classAttributeIconSize 0
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam packageStyle rectangle
-skinparam ArrowColor #444444
+skinparam nodesep 50
+skinparam ranksep 65
+skinparam ArrowColor #2F4F8F
+skinparam ArrowFontColor #2F4F8F
+skinparam ArrowFontStyle italic
+skinparam ArrowFontSize 11
 skinparam class {
-  BorderColor #555555
-  BackgroundColor #FFFFFF
+  BorderColor #2F4F8F
+  StereotypeFontColor #FFFFFF
 }
+skinparam class<<entity>> {
+  BorderColor #A0522D
+  BackgroundColor #FDE9D9
+  HeaderBackgroundColor #B85C1E
+}
+skinparam class<<subsystem>> {
+  BorderColor #757575
+  BackgroundColor #F5F5F5
+  HeaderBackgroundColor #9E9E9E
+}
+skinparam class<<S1>> {
+  BackgroundColor #E3F2FD
+  HeaderBackgroundColor #1E88E5
+}
+skinparam class<<S2>> {
+  BackgroundColor #E8F5E9
+  HeaderBackgroundColor #43A047
+}
+skinparam class<<S3>> {
+  BackgroundColor #FFF8E1
+  HeaderBackgroundColor #F9A825
+}
+skinparam class<<S4>> {
+  BackgroundColor #F3E5F5
+  HeaderBackgroundColor #8E24AA
+}
+skinparam class<<S5>> {
+  BackgroundColor #E0F2F1
+  HeaderBackgroundColor #00897B
+}
+hide circle
 hide empty members
-
-title 1.4  Subsystem 2: Catalog Search & Recommendation (Thierno)
-
-package "View (GUI)" #E8F5E9 {
-  class HomeView <<view>> {
-    +showTop3(books)
-  }
-  class CatalogView <<view>> {
-    +browse(category | author | year)
-    +searchText(keywords)
-    +searchImage(imagePath)
-    +showResults(books)
-  }
-  class BookDetailView <<view>> {
-    +showBook(book, reviews)
-  }
+hide <<S1>> stereotype
+hide <<S2>> stereotype
+hide <<S3>> stereotype
+hide <<S4>> stereotype
+hide <<S5>> stereotype
+class RecommendationEngine <<S2>> {
+  + get_top3(user)
+  + global_top3()
+  + personal_top3(user_id)
 }
-
-package "Controller" #C8E6C9 {
-  class RecommendationEngine <<controller>> {
-    +getTop3(session): Book[3]
-    -globalTop3(): Book[3]
-    -personalTop3(userId): Book[3]
-  }
-  class SearchService <<controller>> {
-    +browse(filter): Book[]
-    +searchText(keywords): Book[]
-    +searchImage(image): Book[]
-  }
-  class BrowseTracker <<controller>> {
-    +logView(userId, bookId)
-  }
+class SearchService <<S2>> {
+  + browse(category, author, year)
+  + search_keywords(text)
+  + search_image(image)
 }
-
-package "Local AI model" #E8EAF6 {
-  class ImageMatcher <<local vision model>> {
-    +embed(image): vector
-    +nearest(vector, k): bookId[]
-  }
+class ImageMatcher <<S2>> {
+  + embed_image(image)
+  + find_similar(vector, k)
 }
-
-package "Model / Data" #F5F5F5 {
-  class Book <<entity>> {
-    bookId
-    title
-    author
-    category
-    year
-    price
-    stock
-    coverPath
-    avgRating
-  }
-  class BookRepository <<repository>> {
-    +get(bookId): Book
-    +query(filter): Book[]
-    +save(book)
-    +decrementStock(bookId)
-  }
-  database "books.json" as BJ
-  database "browse_log.json" as BL
-  folder "covers/ + image_index" as CI
+class BrowseTracker <<S2>> {
+  + log_view(user_id, book_id)
+  + get_history(user_id)
+  + least_viewed(n)
 }
-
-package "From other subsystems" #EEEEEE {
-  class Session <<S1>>
-  class OrderRepository <<S3>>
-  class ReviewService <<S4>>
+class OrderHistory <<subsystem>> {
+  + get_orders(user_id)
 }
-
-HomeView --> RecommendationEngine : getTop3()
-CatalogView --> SearchService
-CatalogView --> BookDetailView : open book
-BookDetailView --> BrowseTracker : logView()
-SearchService --> BookRepository
-SearchService --> ImageMatcher : image query
-ImageMatcher --> CI
-RecommendationEngine --> BookRepository
-RecommendationEngine --> BrowseTracker : read history
-RecommendationEngine ..> OrderRepository : read purchase history
-RecommendationEngine ..> Session : role, userId
-BookDetailView ..> ReviewService : load reviews
-BrowseTracker --> BL
-BookRepository ..> Book
-BookRepository --> BJ : read / write
+class InventoryManager <<subsystem>> {
+  + auto_prune(n)
+}
+class Book <<entity>> {
+  - book_id
+  - title
+  - author
+  - category
+  - price
+  - stock
+  - avg_rating
+}
+RecommendationEngine --> BrowseTracker : uses
+RecommendationEngine ..> OrderHistory : reads
+RecommendationEngine --> Book : reads
+SearchService --> ImageMatcher : calls
+SearchService --> Book : reads
+InventoryManager ..> BrowseTracker : uses
 @enduml
