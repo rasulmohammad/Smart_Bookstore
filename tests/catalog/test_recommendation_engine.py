@@ -57,16 +57,31 @@ def test_visitor_and_super_user_see_store_wide_picks(catalog_store, user):
     assert [book["book_id"] for book in engine.get_top3(user)] == [45, 50, 5]
 
 
-def test_fallback_can_reuse_a_one_shot_purchase_snapshot(catalog_store):
-    tracker = BrowseTracker(catalog_store)
+def test_fallback_reuses_purchase_and_view_snapshots(catalog_store, monkeypatch):
+    catalog = SearchService(catalog_store)
+    tracker = BrowseTracker(catalog_store, catalog=catalog)
+    tracker.log_view(None, 45)
+    tracker.log_view(None, 45)
     purchases = iter([iter([{"user_id": 7, "book_id": 50}, {"user_id": 8, "book_id": 40}])])
-    engine = RecommendationEngine(SearchService(catalog_store), tracker, lambda: next(purchases))
+    engine = RecommendationEngine(catalog, tracker, lambda: next(purchases))
+
+    read = catalog_store.read
+    browse_log_reads = 0
+
+    def record_read(name, default=None):
+        nonlocal browse_log_reads
+        if name == "browse_log":
+            browse_log_reads += 1
+        return read(name, default)
+
+    monkeypatch.setattr(catalog_store, "read", record_read)
 
     assert [book["book_id"] for book in engine.get_top3({"role": "RC", "user_id": 7})] == [
+        45,
         40,
         50,
-        5,
     ]
+    assert browse_log_reads == 1
 
 
 def test_does_not_fill_a_short_personal_list_with_global_picks(catalog_store):
