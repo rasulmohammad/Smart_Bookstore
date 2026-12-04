@@ -1,48 +1,88 @@
-import json
-from . import DATA_ROOT
-from . import ModerationFilter, ConductEnforcer
+from . import json_store, REVIEW_FILE
+from . import ModerationFilter, ConductEnforcer, OrderListPolicy
+#wait for the transactions package to be implement
 from smart_bookstore.transactions import OrderHistory
 
 
 class ReviewService:
     def __init__(self):
-        self.DB_FILE =DATA_ROOT/"reviews.json"
+        self.reviews = json_store.read(REVIEW_FILE, [])
+        self.moderation_filter = ModerationFilter.ModerationFilter()
+        self.conduct_enforcer = ConductEnforcer.ConductEnforcer()
+        self.order_list_policy = OrderListPolicy.OrderListPolicy()
+        # wait for the transactions package to be implement
+        self.order_history = OrderHistory.OrderHistory()
 
     def submit_review(self, user, book, star, text):
-        with open(self.DB_FILE, "r", encoding="utf-8") as f:
-            reviews = json.load(f)
+        #wait for the transactions package to be implement
+        is_purchased = self.order_history.has_purchased(user, book)
 
-        #check if user purchased the book
-        is_purchased = OrderHistory.has_purchased(user, book)
+        taboo_count = self.moderation_filter.count_taboo(text)
 
-        #check taboo_word to decide the status of comment
-        taboo_count = ModerationFilter.count(text)
         if taboo_count > 3:
-            status = "not approved"
-            ConductEnforcer.on_block(user)
+            self.conduct_enforcer.on_blocked(user)
             return False
         elif taboo_count > 0:
-            text = ModerationFilter.mask_words(text)
-        status = "approved"
+            text = self.moderation_filter.mask_words(text)
 
-        #decide next id of review
+        # decide next id of review
         next_review_id = max(
-            (review["review_id"] for review in reviews),
+            (review["review_id"] for review in self.reviews),
             default=0
         ) + 1
 
-        #save to json
         data = {
             "review_id": next_review_id,
             "user_id": user,
             "book_id": book,
             "rating": star,
             "comment": text,
-            "status": status,
             "is_verified_purchase": is_purchased,
             "taboo_word_count": taboo_count,
         }
-        reviews.append(data)
-        with open(self.DB_FILE, "w", encoding="utf-8") as f:
-            json.dump(reviews, f, ensure_ascii=False, indent=2)
+
+        self.reviews.append(data)
+        json_store.write(REVIEW_FILE, self.reviews)
+
+        self.weighted_average(book)
+
         return True
+
+    # get all the reviews under book id
+    def get_reviews(self, book_id):
+        res = []
+
+        for review in self.reviews:
+            if review["book_id"] == book_id:
+                res.append(review)
+
+        return res
+
+    # recalculate the average rate under book id
+    def weighted_average(self, book_id):
+        res = 0
+        count = 0
+
+        for review in self.reviews:
+            if review["book_id"] == book_id:
+                res += review["rating"]
+                count += 1
+
+        if count == 0:
+            return 0
+
+        res /= count
+
+        books = json_store.read("books", [])
+
+        for item in books:
+            if item["book_id"] == book_id:
+                item["avg_rating"] = res
+                break
+
+        json_store.write("books", books)
+
+        if count > 3:
+            self.order_list_policy.evaluate_book(book_id)
+
+        return res
