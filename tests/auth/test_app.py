@@ -1,15 +1,15 @@
-"""Tests for the pywebview bridge (Api) logic that does not need a camera."""
+"""Tests for the AuthController logic that does not need a camera."""
 
 import pytest
 
-from smart_bookstore.auth import app, register_account
+from smart_bookstore.auth import controller, register_account
 from smart_bookstore.storage import JsonStore
 
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "_DATA_DIR", tmp_path)
-    return app.Api()
+    monkeypatch.setattr(controller, "_DATA_DIR", tmp_path)
+    return controller.AuthController()
 
 
 def test_set_username_rejects_blank(api):

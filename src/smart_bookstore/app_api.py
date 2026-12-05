@@ -1,0 +1,30 @@
+"""AppApi: the single JS <-> Python bridge object for the whole app.
+
+A pywebview window takes exactly one `js_api` object, so the five subsystems
+share one bridge. This facade holds one controller per subsystem and exposes
+each under its own namespace. The frontend calls, for example,
+`pywebview.api.auth.set_username(...)` or `pywebview.api.catalog.search(...)`.
+
+DESIGN DECISION (team, proposed in this PR): methods are *nested*, not flat.
+pywebview 6.2.x walks the js_api object and builds dotted names from non-callable
+attributes (see webview/util.py `get_functions`), so `self.auth = AuthController()`
+becomes `pywebview.api.auth.*` in JS. This keeps subsystem method names short and
+avoids cross-subsystem prefix collisions (two subsystems can both have `reset()`).
+
+Each subsystem keeps its controller inside its own folder (AGENTS.md Section 2).
+To wire a subsystem in, its owner adds a controller and registers one line here.
+The result dict convention is shared: every method returns `{"ok": bool, ...}`,
+with `error` on failure and any extra data on success.
+"""
+
+from smart_bookstore.auth.controller import AuthController
+
+
+class AppApi:
+    def __init__(self) -> None:
+        self.auth = AuthController()  # S1, Rasul
+        # Each owner wires their subsystem here, e.g.:
+        # self.catalog = CatalogController()  # S2, Thierno
+        # self.txn = TransactionController()  # S3, Dair
+        # self.moderation = ModerationController()  # S4, Bryant
+        # self.rag = RagController()  # S5, Rosina
