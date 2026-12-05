@@ -1,0 +1,59 @@
+name: Discord PR notify
+
+on:
+  pull_request:
+    types: [opened, closed]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    # Skip review events that are not an approval; the content step still
+    # guards merged vs. just-closed below.
+    steps:
+      - name: Build message
+        id: msg
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          REVIEWER: ${{ github.event.review.user.login }}
+        run: |
+          ROLE="<@&1578612232131055789>"
+          CONTENT=""
+          if [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "opened" ]; then
+            CONTENT="$ROLE New PR by $AUTHOR: **$TITLE**
+          $URL"
+          elif [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "closed" ] && [ "$MERGED" = "true" ]; then
+            CONTENT="$ROLE PR merged: **$TITLE**
+          $URL"
+          elif [ "$EVENT" = "pull_request_review" ] && [ "$REVIEW_STATE" = "approved" ]; then
+            CONTENT="$ROLE PR approved by $REVIEWER: **$TITLE**
+          $URL"
+          fi
+          # Emit nothing for events we do not care about (e.g. closed-not-merged).
+          if [ -z "$CONTENT" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "send=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "content<<EOF"
+              echo "$CONTENT"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post to Discord
+        if: steps.msg.outputs.send == 'true'
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          CONTENT: ${{ steps.msg.outputs.content }}
+        run: |
+          payload=$(jq -n --arg content "$CONTENT" \
+            '{content: $content, allowed_mentions: {parse: ["roles"]}}')
+          curl -sf -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"
