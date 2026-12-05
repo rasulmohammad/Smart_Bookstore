@@ -1,9 +1,7 @@
 #wait for the transactions package to be implement
 #from smart_bookstore.transactions import OrderHistory
 
-from . import REVIEW_FILE, json_store
-from . import conduct_enforcer, moderation_filter, order_list_policy
-
+from . import REVIEW_FILE, conduct_enforcer, json_store, moderation_filter, order_list_policy
 
 
 class ReviewService:

@@ -5,7 +5,6 @@ from pathlib import Path
 
 from smart_bookstore.storage import JsonStore
 
-
 # Package root directory
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
