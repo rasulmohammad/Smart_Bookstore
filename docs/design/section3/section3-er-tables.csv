@@ -1,0 +1,135 @@
+"3.2  Table: User (S1, file: users.json)"
+Attribute,Type,Key,Description
+user_id,integer,PK,Unique ID of the account
+name,string,,Display name of the user
+role,string,,"RC, VC, or SU. Visitors have no account"
+status,string,,Active or Suspended
+balance_cents,integer,,Account money in cents. Can be negative after an overdraft
+warnings,integer,,Number of current warnings. Reset to 0 on reinstatement. Full history is in Warning
+demoted,boolean,,True if the user was demoted from VC to RC. Blocks automatic re-promotion
+created_at,datetime,,Date and time the account was created
+
+"3.2  Table: BiometricProfile (S1, file: biometric_profiles.json)"
+Attribute,Type,Key,Description
+user_id,integer,"PK, FK -> User",Owner of the samples. Also the label the face and voice models predict
+face_sample_dir,string,,Folder that holds the user's face images
+voice_sample_dir,string,,Folder that holds the user's voice clips
+enrolled_at,datetime,,Date and time the samples were captured
+
+"3.2  Table: Suspension (S1, file: suspensions.json)"
+Attribute,Type,Key,Description
+suspension_id,integer,PK,Unique ID of the suspension record
+user_id,integer,FK -> User,Suspended user
+reason,string,,Reason for the suspension (negative balance or too many warnings)
+suspended_at,datetime,,Date and time of the suspension
+reinstated_at,datetime (nullable),,Date and time the SU reinstated the account. Null while still suspended
+reinstated_by,integer (nullable),FK -> User,SU who reinstated the account
+
+"3.3  Table: Book (S2, file: books.json)"
+Attribute,Type,Key,Description
+book_id,integer,PK,Unique catalog identifier
+title,string,,Title as displayed
+author,string,,Author used for display and filtering
+category,string,,Category used for browsing and recommendations
+year,integer,,Publication year
+price_cents,integer,,Selling price in cents before discounts
+stock,integer,,Number of available copies
+cover_path,string (nullable),,Local path to the cover image
+avg_rating,number (nullable),,Weighted rating from visible reviews. Null when unrated
+is_active,boolean,,"False after the SU removes the book. The record stays so old orders, reviews, and logs still point to it"
+
+"3.3  Table: BookImage (S2, file: image_index.json)"
+Attribute,Type,Key,Description
+image_id,integer,PK,Unique identifier for the image
+book_id,integer,FK -> Book,Book the image belongs to
+image_path,string,,Local path to the image file
+kind,string,,cover or figure (an internal figure)
+embedding,list of float,,Feature vector used for image search
+
+"3.3  Table: BrowseLog (S2, file: browse_log.json)"
+Attribute,Type,Key,Description
+view_id,integer,PK,Unique identifier for the view event
+book_id,integer,FK -> Book,Book that was opened
+user_id,integer (nullable),FK -> User,Account that opened the book. Null for visitors
+viewed_at,datetime,,"Time the detail page opened, in ISO 8601 UTC"
+
+"3.4  Table: Order (S3, file: orders.json)"
+Attribute,Type,Key,Description
+order_id,integer,PK,Unique identifier for an order
+user_id,integer,FK -> User,User who bought the book
+book_id,integer,FK -> Book,The book that was bought
+price_paid_cents,integer,,"Price actually paid in cents, after the VC discount"
+ordered_at,datetime,,Date and time of the purchase
+
+"3.4  Table: LedgerEntry (S3, file: ledger.json)"
+Attribute,Type,Key,Description
+entry_id,integer,PK,Unique identifier for a balance change
+user_id,integer,FK -> User,User whose balance changed
+order_id,integer (nullable),FK -> Order,Order that caused a purchase or fine entry. Null for deposits
+type,string,,"purchase, deposit, or fine"
+amount_cents,integer,,"Change to the balance in cents. Negative for purchases and fines, positive for deposits"
+created_at,datetime,,Date and time of the change
+
+"3.5  Table: Review (S4, file: reviews.json)"
+Attribute,Type,Key,Description
+review_id,integer,PK,Unique identifier for the review
+user_id,integer,FK -> User,User who wrote the review
+book_id,integer,FK -> Book,Book that was reviewed
+star_rating,integer,,Rating from 1 to 5
+comment,text,,Original comment
+filtered_comment,text,,Comment with taboo words replaced by *
+is_visible,boolean,,False if the comment was blocked for too many taboo words
+is_verified_buyer,boolean,,True if the user bought the book. Buyers' ratings get more weight
+created_at,datetime,,Date and time the review was submitted
+
+"3.5  Table: Warning (S4, file: warnings.json)"
+Attribute,Type,Key,Description
+warning_id,integer,PK,Unique identifier for the warning
+user_id,integer,FK -> User,User who received the warning
+review_id,integer (nullable),FK -> Review,Review that caused the warning
+reason,text,,Reason for the warning
+issued_at,datetime,,Date and time the warning was given
+
+"3.5  Table: TabooWord (S4, file: taboo_words.json)"
+Attribute,Type,Key,Description
+word_id,integer,PK,Unique identifier for the word
+word,string,Unique,"The taboo word, stored in lowercase"
+
+"3.5  Table: OrderList (S4, file: order_lists.json)"
+Attribute,Type,Key,Description
+book_id,integer,"PK, FK -> Book",Book on a list. A book is on at most one list
+list,string,,to-order or no-order
+updated_at,datetime,,When the book was last placed on the list
+
+"3.6  Table: Document (S5, file: documents.json)"
+Attribute,Type,Key,Description
+doc_id,integer,PK,Unique identifier for a document
+title,string,,"Document name (FAQ, store policy, catalog notes, team docs)"
+source_path,string,,Location of the file in the local documents folder
+access_level,string,,Lowest role allowed to see it: public or SU
+updated_at,datetime,,When the document was last indexed
+
+"3.6  Table: DocumentChunk (S5, file: vector_index.json)"
+Attribute,Type,Key,Description
+chunk_id,integer,PK,Unique identifier for a passage
+doc_id,integer,FK -> Document,Document the passage came from
+text,text,,The passage text returned as context
+embedding,list of float,,Vector produced by the Ollama embedding model
+
+"3.6  Table: InventoryLog (S5, file: inventory_log.json)"
+Attribute,Type,Key,Description
+log_id,integer,PK,Unique identifier for a log entry
+book_id,integer,FK -> Book,Book that was changed
+action,string,,"add, remove, or prune"
+performed_by,integer,FK -> User,SU who made the change
+timestamp,datetime,,Date and time of the change
+
+3.7  Shared entities (used by more than one subsystem)
+Entity,Owner,Used by,How it is used
+User,S1 Auth,"S1, S3, S4, S5","S1 creates it and changes status, role, warnings, and demoted. S3 changes balance_cents. S4 reports warnings through AccountManager (S1). S5 reads role to decide what the assistant may show and to check that the user is an SU"
+Book,S2 Catalog,"S2, S3, S4, S5",S2 reads it for search and recommendations. S3 lowers stock and reads price_cents on purchase. S4 updates avg_rating after each review. S5 adds books and sets is_active to false on removal
+Order,S3 Transactions,"S1, S2, S3, S4",S3 writes one record per purchase. S1 (TierPolicy) counts orders and adds price_paid_cents for the VIP rule. S2 uses purchase history for personal top-3 picks. S4 checks it to set is_verified_buyer
+LedgerEntry,S3 Transactions,"S3, S5","S3 writes every purchase, deposit, and fine. S5 reads the totals through FinanceReport (S3) for SU questions"
+BrowseLog,S2 Catalog,"S2, S5",S2 writes a record for each book view and uses it for recommendations. S5 uses least-viewed counts to prune inventory
+OrderList,S4 Moderation,"S4, S5",S4 places books on the to-order or no-order list based on ratings. S5 does not prune books on the to-order list
+Review,S4 Moderation,"S4, S1",S4 writes reviews and computes avg_rating. A blocked review leads to a Warning and a call to AccountManager (S1)

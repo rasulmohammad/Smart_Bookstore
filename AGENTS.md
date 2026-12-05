@@ -1,6 +1,8 @@
-# Smart Bookstore: Team Context
+# Smart Bookstore: Agent & Team Context
 
-Use this file as context when you work on your part of the Phase 2 design report or the code. You can read it, or paste it into an AI tool before you ask it to write your sections. It lists what is already decided, the class and method names everyone must use, and the format each report section follows.
+Single source of truth for anyone, human or AI, working on this project. Read this first.
+It lists what is decided, the class and method names everyone must use, and how the repo
+is laid out. If your code or report text disagrees with this file, one of them is wrong.
 
 - Report: "Jie Wei Report 2" (Google Doc, owned by Rasul)
 - Repository: https://github.com/rasulmohammad/Smart_Bookstore
@@ -10,12 +12,20 @@ Use this file as context when you work on your part of the Phase 2 design report
 
 ## 1. The system in short
 
-- A standalone **desktop app in Python**. Everything runs offline on the local machine. There is no cloud service and no database server.
+- A standalone **desktop app in Python**. Everything runs offline on the local machine.
+  No cloud service and no database server.
 - **MVC design:**
-  - Model: local JSON files (users, books, orders, ledger, reviews, taboo words, order lists, browse log) plus a documents folder for the RAG assistant. All reads and writes go through the shared `JsonStore` class (`src/smart_bookstore/storage/json_store.py`, methods `read(name, default)` and `write(name, data)`). It writes to a temp file first, so a crash cannot corrupt data.
-  - View: one desktop GUI window. Screens show or hide by role. The GUI library is **not decided yet** (issue #5).
+  - Model: local JSON files (users, books, orders, ledger, reviews, taboo words, order
+    lists, browse log) plus a documents folder for the RAG assistant. All reads and writes
+    go through the shared `JsonStore` class (`src/smart_bookstore/storage/json_store.py`,
+    methods `read(name, default)` and `write(name, data)`). It writes to a temp file first,
+    so a crash cannot corrupt data.
+  - View: one desktop window rendered by **pywebview**. The UI is HTML, CSS, and
+    JavaScript shown in a local webview; the Python side holds the logic. Screens show or
+    hide by role. No browser and no web server; the window runs on the local machine.
   - Controller: the classes of the five subsystems below.
-- **Local AI:** YOLOv8 (face), librosa + PyTorch classifier (voice), an image model for image search (not decided yet), Ollama (RAG chat and embeddings).
+- **Local AI:** YOLOv8 (face), librosa + PyTorch classifier (voice), OpenCLIP (image
+  search), Ollama (RAG chat and embeddings).
 - **Roles:** Visitor (VS), Registered Customer (RC), VIP Customer (VC), Super-User (SU).
 
 ## 2. Who owns what
@@ -30,7 +40,10 @@ Use this file as context when you work on your part of the Phase 2 design report
 
 ## 3. Classes and methods (use these exact names)
 
-These names come from `docs/design/section1/gen_class_diagrams.py`, which draws every class diagram in Sections 1.2 to 1.7. If your pseudo-code (Section 4) or code uses a different name, either change your text or change the generator and render the diagrams again, so the report agrees with itself.
+These names come from `docs/design/section1/gen_class_diagrams.py`, which draws every
+class diagram in Sections 1.2 to 1.7. If your pseudo-code (Section 4) or code uses a
+different name, either change your text or change the generator and render again, so the
+report agrees with itself.
 
 | Subsystem | Class | Methods |
 |---|---|---|
@@ -60,8 +73,11 @@ These names come from `docs/design/section1/gen_class_diagrams.py`, which draws 
 | S5 | InventoryManager | `add_book(fields)`, `remove_book(book_id)`, `auto_prune(n)`, `validate_fields(fields)` |
 
 Shared entities used by several subsystems:
-- **User:** user_id, name, role, status, balance, warnings, demoted
-- **Book:** book_id, title, author, category, price, stock, avg_rating
+- **User:** user_id, name, role, status, balance, warnings, demoted, created_at
+- **Book:** book_id, title, author, category, year, price_cents, stock, cover_path, avg_rating
+
+Money is stored as integer cents (`price_cents` on Book). Keep every money field in cents so
+totals line up. See open question in Section 7 about the Ledger `amount` unit.
 
 ### Calls between subsystems
 
@@ -90,50 +106,73 @@ If you call an S1 method, this is what it does and returns.
 | `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
 | `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
 
-S1 data tables (Section 3.2): **User**, **Biometric Profile** (user_id, face_label, voice_label, face_sample_dir, voice_sample_dir, enrolled_at), and **Suspension** (suspension_id, user_id, reason, suspended_at, reinstated_at, reinstated_by).
+S1 data tables (Section 3.2): **User**, **Biometric Profile** (user_id, face_label,
+voice_label, face_sample_dir, voice_sample_dir, enrolled_at), and **Suspension**
+(suspension_id, user_id, reason, suspended_at, reinstated_at, reinstated_by).
 
 ## 5. Decisions already made
 
-- **Login:** face **and** voice must both match the same user. If the camera or microphone is not available, the remaining method alone is used (UC-01).
-- **Reinstatement:** balance must be **positive (> $0)**. This matches the project description. The Phase 1 SRS said >= $0.
-- **Demotion:** a VC who is demoted to RC **cannot be promoted again automatically** (the `demoted` flag on User). This may become less strict later.
+- **Login:** face **and** voice must both match the same user. If the camera or microphone
+  is not available, the remaining method alone is used (UC-01).
+- **Reinstatement:** balance must be **positive (> $0)**. Matches the project description.
+  The Phase 1 SRS said >= $0.
+- **Demotion:** a VC who is demoted to RC **cannot be promoted again automatically** (the
+  `demoted` flag on User). May become less strict later.
 - **VIP rule:** more than 3 purchases or more than $200 spent. VC gets 10% off.
-- **Overdraft:** a purchase that costs more than the balance gets a $1 fine, the purchase still completes, the balance goes negative, and the account is suspended (UC-07, UC-02).
+- **Overdraft:** a purchase that costs more than the balance gets a $1 fine, the purchase
+  still completes, the balance goes negative, and the account is suspended (UC-07, UC-02).
+- **GUI:** **pywebview**. The view is HTML/CSS/JS in a local webview, logic in Python.
 
-## 6. Still open (settle before you submit or code)
+## 6. Diagrams and images: text first
 
-These are tracked as GitHub issues labeled `decision` (#4 to #7).
+The repo keeps design as **text**, so agents and reviewers read it exactly.
 
-- **Moderation (Bryant, #4):** the project description and UC-10 disagree on:
-  - Block limit: description says more than 3 taboo words (4+). UC-10 says 3 or more.
-  - Who gets a warning: description warns only the author of a blocked comment. UC-10 also warns for 1 to 2 masked words.
-  - VC penalty: description says demote a VC; UC-10 demotes after one blocked comment. `add_warning` currently demotes a VC on any warning.
-  - Who can review: description says any user (buyers get more weight). UC-09 says only buyers.
-- **RAG roles (Rosina):** the description says answers get more detailed from VS to RC to VC to SU. UC-12 only separates SU from the rest. Define what each role sees.
-- **Image search (Thierno):** description says covers **or internal figures**; UC-06 says only covers. Name the image model.
-- **Tech stack (#5):** GUI library, face pipeline details, image matcher, vector index.
-- **JSON schemas (#6)** and **creative feature (#7)**. Section 5.7 still has the placeholder "[INPUT FEATURE CHOSEN TOO]".
+- Every diagram has a text source: the `.puml` files in `docs/design/section1`,
+  `section2`, and `section3`, generated by PlantUML. The class diagrams come from
+  `gen_class_diagrams.py`.
+- **Do not commit rendered diagram images (`.png`).** Render them on demand from the
+  `.puml` when you need a picture for the report, and share those through Google Drive.
+  A `.gitignore` rule enforces this.
+- Edit the `.puml` or the generator, never a `.png`.
+- The one place for images is `docs/design/frontend_design_ref/`: screen mockups that
+  show the look and feel of the GUI. They are inspiration, not a spec. Behavior is defined
+  by the use cases and the class methods above.
 
-## 7. Problems found in the report (please fix your part)
+Use case to source map (all 13 are text):
 
-- **Method names in Section 4 do not match the class diagrams:**
-  - S4 (Bryant): `get_taboo_word()` should be `get_taboo_words()`, and `on_block(user)` should be `on_blocked(user)`.
-  - S5 (Rosina): pseudo-code uses `answer_query`, `can_access`, `allowed_levels`, `add_document`, `fallback_answer`, `is_financial_query`, `find_prune_candidates`, `prune_inventory`. The diagram has `handle_query`, `is_allowed`, `get_access_level`, `build_index`, `is_local_question`, `label_source`, `auto_prune`, `validate_fields`. Pick one set and update the other.
-- **Order History has no price (Dair):** `TierPolicy.check_upgrade` needs the amount spent. Add an `amount` column to Order History, or S1 will total the Ledger purchase entries instead.
-- **`has_purchased` (Dair):** the pseudo-code adds an order. It should only return true or false, because ReviewService uses it as a check.
-- **`build_summary` (Dair):** Output is empty and the pseudo-code is unfinished.
-- **Empty sections:** 3.1 (full E-R diagram, still has "[include E/R Diagram...]" placeholders), 3.3 (Thierno), 3.7 (shared entities), 4.2 (Thierno), 5.4 and 5.7 screens, 6.1 meeting logs.
-- **Other edits:** revision history date "11/17" needs the year (11/17/2026). Heading 4 should say "pseudo-code" (not "psuedo-code"). Search the doc for "[" before you export to PDF.
+| UC | Source | UC | Source |
+|---|---|---|---|
+| UC-01 | `section2/petri-uc01-biometric-login.puml` | UC-08 | `section2/uc08-deposit-penalty.puml` |
+| UC-02 | `section2/uc02-suspension-enforcement.puml` | UC-09 | `section2/uc09-submit-review.puml` |
+| UC-03 | `section2/uc03-manage-suspended.puml` | UC-10 | `section2/petri-uc10-moderation.puml` |
+| UC-04 | `section2/uc04-auto-upgrade.puml` | UC-11 | `section2/uc11-taboo-word-management.puml` |
+| UC-05 | `section2/uc05-top3-recommendations.puml` | UC-12 | `section2/uc12-rag-chat.puml` |
+| UC-06 | `section2/uc06-multimodal-search.puml` | UC-13 | `section2/uc13-inventory-management.puml` |
+| UC-07 | `section2/petri-uc07-purchase.puml` | | |
+
+## 7. Open questions (tracked as GitHub issues)
+
+Settle these before you code the affected part. They are not repeated in the report; the
+report shows the current wording. Each is a GitHub issue labeled `decision`.
+
+- **Moderation (Bryant):** block limit (more than 3 taboo words vs 3 or more), who gets a
+  warning, VC penalty timing, and whether any user or only buyers can review.
+- **RAG roles (Rosina):** the description says answers get more detailed from VS to RC to
+  VC to SU; UC-12 only separates SU from the rest. Define what each role sees.
+- **Image search (Thierno):** confirm search covers both covers and internal figures.
+- **Money unit (Dair):** Book uses `price_cents`. The Ledger `amount` and Order History
+  need the same unit so `FinanceReport` and `TierPolicy` totals are correct. Order History
+  also needs an `amount` column, or S1 totals the Ledger purchase entries instead.
+- **Model versions:** pin the exact face, voice, OpenCLIP, and Ollama models.
 
 ## 8. Report section formats
 
-**Section 1.3 to 1.7 (per subsystem):** three numbered parts: 1. Subsystem Overview, 2. Core Responsibilities and Functionalities, 3. Key Classes and Their Relationships.
-
-**Section 2 use cases:** UC title, Actor, Normal Scenario (numbered steps), Exceptional Scenario (bullets with a bold name). Use the class names from Section 3 of this file in the steps.
-
-**Section 3 E-R tables:** columns Attribute | Type | Key | Description.
-
-**Section 4 pseudo-code:** one block per method, grouped by class:
+- **Section 1.3 to 1.7 (per subsystem):** three numbered parts: 1. Subsystem Overview,
+  2. Core Responsibilities and Functionalities, 3. Key Classes and Their Relationships.
+- **Section 2 use cases:** UC title, Actor, Normal Scenario (numbered), Exceptional
+  Scenario (bullets with a bold name). Use the class names from Section 3 in the steps.
+- **Section 3 E-R tables:** columns Attribute | Type | Key | Description.
+- **Section 4 pseudo-code:** one block per method, grouped by class:
 
 ```
 method_name(param1, param2)
@@ -147,24 +186,92 @@ Close connection;
 return result;
 ```
 
-Call methods of other classes as `ClassName.method(...)` so readers can match them to the class diagram.
+Call methods of other classes as `ClassName.method(...)` so readers can match them to the
+class diagram.
 
-## 9. Files in the repo
+## 9. Repo map
 
 | Path | What it is |
 |---|---|
-| `docs/design/section1/NOTES.md` | Paste-ready text for Sections 1.1 to 1.7 and open questions per subsystem |
-| `docs/design/section1/gen_class_diagrams.py` | Source of every class diagram. Edit, run `python3 gen_class_diagrams.py`, then render the `.puml` files |
-| `docs/design/section1/*.png` | 1.1a architecture, 1.2a/b/c full class diagram in three parts, 1.3 to 1.7 subsystem diagrams |
-| `docs/design/section2/` | Petri nets for UC-01, UC-07, UC-10, and the UC-04 diagram |
-| `docs/design/section5/` | Screen mockups 5.1 home, 5.2 login, 5.3 catalog, 5.5 balance, 5.6 chat (HTML sources in `src/`) |
+| `AGENTS.md` | This file. The single steering doc. |
+| `docs/design/section1/gen_class_diagrams.py` | Source of every class diagram. Edit, run `python3 gen_class_diagrams.py`, then render the `.puml` |
+| `docs/design/section1/*.puml` | 1.1a architecture, 1.2a/b/c class diagram in three parts, 1.3 to 1.7 subsystem diagrams |
+| `docs/design/section1/NOTES.md` | Paste-ready text for Sections 1.1 to 1.7 |
+| `docs/design/section2/*.puml` | Use case diagrams, all 13 |
+| `docs/design/section3/*.puml` | Full system E-R diagram |
+| `docs/design/frontend_design_ref/` | Screen mockups (images) for GUI inspiration |
 | `src/smart_bookstore/storage/json_store.py` | Shared JsonStore |
+
+## 10. Build, run, and test
+
+The project uses [uv](https://docs.astral.sh/uv/). Python 3.12 or newer.
+
+```sh
+uv sync                 # create .venv and install dev tools (pytest, ruff)
+uv run pytest           # run all tests
+uv run ruff check .     # lint
+uv run ruff format .    # format
+```
+
+Without uv:
+
+```sh
+python -m venv .venv && source .venv/bin/activate
+pip install -e . pytest ruff
+pytest
+```
+
+Run the app: **TODO.** The pywebview entry point is not built yet. When it exists it will be
+`uv run python -m smart_bookstore`. Update this line when you add it.
+
+Add a runtime dependency (for example `pywebview`) to `pyproject.toml` only when your
+subsystem needs it, then run `uv sync`.
+
+## 11. Conventions
+
+- **Python:** 3.12+, `src/` layout. One package per subsystem under
+  `src/smart_bookstore/` (see Section 2). Absolute imports from `smart_bookstore...`.
+- **Frontend:** HTML, CSS, and vanilla JavaScript inside the pywebview window. No frontend
+  framework unless the team agrees.
+- **Lint and format:** ruff, line length 100, target `py312`. Code must pass
+  `ruff check .` before it is pushed.
+- **Naming:** `snake_case` for functions, methods, modules, and JSON fields. `PascalCase`
+  for classes. Use the exact class and method names from Section 3; do not invent variants.
+- **Money:** always integer cents (`price_cents`, balances and ledger amounts in cents).
+  Never store money as a float.
+- **Storage:** all file reads and writes go through the shared `JsonStore`
+  (`storage/json_store.py`). Do not open JSON files directly.
+- **Tests:** pytest. Put tests under `tests/<package>/` mirroring the source folder. Write a
+  test for each public method with a rule or a branch.
+- **Diagrams:** edit the `.puml` files or `gen_class_diagrams.py`, then re-render. Never
+  hand-edit a rendered image.
+
+## 12. Do and don't
+
+**Do**
+- Read Section 3 and use the exact class and method names.
+- Route every data access through `JsonStore`.
+- Keep money in cents.
+- Keep subsystems decoupled: call another subsystem only through the calls listed in
+  Section 3, and only the owner changes their own folder (Section 2).
+- Run `ruff check .` and `pytest` before you push.
+- Check the open questions (Section 7) before you build an affected part.
+
+**Don't**
+- Don't add a cloud service, a network call, or a database server. Everything is local.
+- Don't commit rendered diagram PNGs (they are gitignored) or anything under `data/`.
+- Don't commit secrets or large model or media files.
+- Don't rename or change the signature of a Section 3 class or method on your own. Change
+  the generator and this doc together, so the report and the code still agree.
+- Don't change the `JsonStore` API without telling the team; all five subsystems depend on it.
+- Don't edit another member's subsystem folder without asking the owner.
 
 ---
 
 ## Appendix: Section 4.1 pseudo-code (Subsystem 1, Rasul)
 
-Full text as it goes in the report. Use it as an example of the Section 4 format and as the exact behavior of the S1 methods you call.
+Full text as it goes in the report. Use it as an example of the Section 4 format and as the
+exact behavior of the S1 methods you call.
 
 ```
 BiometricAuth

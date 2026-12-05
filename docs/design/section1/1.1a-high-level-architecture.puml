@@ -1,0 +1,33 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam ArrowThickness 1.5
+skinparam nodesep 40
+skinparam ranksep 40
+skinparam rectangle {
+  RoundCorner 14
+  BorderColor #666666
+}
+
+title 1.1  High-Level System Architecture
+
+rectangle "**Users**\nVisitor · Registered Customer · VIP Customer · Super-User\n<size:12>(webcam + microphone for face / voice login)</size>" as U #FFFFFF
+
+rectangle "**Desktop GUI**  (one window)\nlogin · home · catalog · book page · chat · SU admin console" as GUI #F5F5F5
+
+rectangle "**Application Logic**  (five subsystems)\n\n|<#BBDEFB>  **S1**  |<#C8E6C9>  **S2**  |<#FFE0B2>  **S3**  |<#E1BEE7>  **S4**  |<#B2DFDB>  **S5**  |\n|<#BBDEFB> Biometric Auth & |<#C8E6C9> Catalog Search & |<#FFE0B2> Transactions & |<#E1BEE7> Moderation & |<#B2DFDB> RAG Chat & |\n|<#BBDEFB> User Management |<#C8E6C9> Recommendation |<#FFE0B2> Finance |<#E1BEE7> Reviews |<#B2DFDB> Inventory |\n|<#BBDEFB> <size:12>Rasul</size> |<#C8E6C9> <size:12>Thierno</size> |<#FFE0B2> <size:12>Dair</size> |<#E1BEE7> <size:12>Bryant</size> |<#B2DFDB> <size:12>Rosina</size> |" as APP #FAFAFA
+
+rectangle "**Local AI Services**\nYOLOv8 face recognition\nvoice classifier\nimage matcher\nOllama LLM + vector index" as AI #E8EAF6
+
+rectangle "**Local JSON Data Store**\nusers · books · orders\nledger · reviews\ntaboo words · RAG documents" as DB #FFFDE7
+
+U -down-> GUI
+GUI -down-> APP
+APP -down-> AI
+APP -down-> DB
+AI -[hidden]right- DB
+@enduml

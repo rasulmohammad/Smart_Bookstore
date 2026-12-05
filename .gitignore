@@ -21,3 +21,7 @@ data/*
 .DS_Store
 .vscode/
 .idea/
+
+# Rendered diagrams are not committed; keep the .puml sources.
+docs/design/**/*.png
+!docs/design/frontend_design_ref/**/*.png
