@@ -2,6 +2,7 @@
 See docs/design/section1, 1.6."""
 
 from pathlib import Path
+
 from smart_bookstore.storage import JsonStore
 
 

@@ -1,5 +1,7 @@
 import importlib
+
 import pytest
+
 from src.smart_bookstore.storage.json_store import JsonStore
 
 
@@ -40,7 +42,7 @@ def store(tmp_path, monkeypatch):
 
 
 def test_moderation_filter(store):
-    from src.smart_bookstore.moderation import ModerationFilter as module
+    from src.smart_bookstore.moderation import moderation_filter as module
 
     moderation = module.ModerationFilter()
 
@@ -53,7 +55,7 @@ def test_moderation_filter(store):
 
 
 def test_taboo_word_manager_add(store):
-    from src.smart_bookstore.moderation import TabooWordManager as module
+    from src.smart_bookstore.moderation import taboo_word_manager as module
 
     manager = module.TabooWordManager()
 
@@ -68,7 +70,7 @@ def test_taboo_word_manager_add(store):
 
 
 def test_taboo_word_manager_remove(store):
-    from src.smart_bookstore.moderation import TabooWordManager as module
+    from src.smart_bookstore.moderation import taboo_word_manager as module
 
     manager = module.TabooWordManager()
 
@@ -79,7 +81,7 @@ def test_taboo_word_manager_remove(store):
 
 
 def test_order_list_policy(store):
-    from src.smart_bookstore.moderation import OrderListPolicy as module
+    from src.smart_bookstore.moderation import order_list_policy as module
 
     policy = module.OrderListPolicy()
 
@@ -91,7 +93,7 @@ def test_order_list_policy(store):
 
 
 def test_order_list_policy_updates_existing_record(store):
-    from src.smart_bookstore.moderation import OrderListPolicy as module
+    from src.smart_bookstore.moderation import order_list_policy as module
 
     policy = module.OrderListPolicy()
 
@@ -116,7 +118,7 @@ def test_order_list_policy_updates_existing_record(store):
 
 
 def test_review_service_submit_review(store):
-    from src.smart_bookstore.moderation import ReviewService as module
+    from src.smart_bookstore.moderation import review_service as module
 
     service = module.ReviewService()
 
@@ -131,7 +133,7 @@ def test_review_service_submit_review(store):
 
 
 def test_review_service_blocks_comment(store, monkeypatch):
-    from src.smart_bookstore.moderation import ReviewService as module
+    from src.smart_bookstore.moderation import review_service as module
 
     # Prevent changing real account warning records
     conduct_module = importlib.import_module(
@@ -180,7 +182,7 @@ def test_review_service_blocks_comment(store, monkeypatch):
 
 
 def test_review_service_masks_comment(store):
-    from src.smart_bookstore.moderation import ReviewService as module
+    from src.smart_bookstore.moderation import review_service as module
 
     service = module.ReviewService()
 
@@ -192,7 +194,7 @@ def test_review_service_masks_comment(store):
 
 
 def test_review_service_get_reviews(store):
-    from src.smart_bookstore.moderation import ReviewService as module
+    from src.smart_bookstore.moderation import review_service as module
 
     service = module.ReviewService()
 
@@ -207,7 +209,7 @@ def test_review_service_get_reviews(store):
 
 
 def test_review_service_updates_average_rating(store):
-    from src.smart_bookstore.moderation import ReviewService as module
+    from src.smart_bookstore.moderation import review_service as module
 
     service = module.ReviewService()
 

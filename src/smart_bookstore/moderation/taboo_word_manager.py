@@ -1,4 +1,4 @@
-from . import json_store, TABOO_FILE
+from . import TABOO_FILE, json_store
 
 
 class TabooWordManager:

@@ -10,13 +10,13 @@ class ModerationController:
 
     def _get_review_service(self):
         if self._review_service is None:
-            module = import_module(".ReviewService", package=__package__)
+            module = import_module(".review_service", package=__package__)
             self._review_service = module.ReviewService()
         return self._review_service
 
     def _get_tabooword_service(self):
         if self._tabooword_service is None:
-            module = import_module(".TabooWordManager", package=__package__)
+            module = import_module(".taboo_word_manager", package=__package__)
             self._tabooword_service = module.TabooWordManager()
         return self._tabooword_service
 
@@ -50,7 +50,7 @@ class ModerationController:
 
             return {"ok": True}
 
-        except Exception as err:
+        except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
             return {"ok": False, "error": str(err)}
 
     def get_reviews(self, book_id):
@@ -63,7 +63,7 @@ class ModerationController:
                 str(book_id).strip()
             )
             return {"ok": True, "reviews": reviews}
-        except Exception as err:
+        except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
             return {"ok": False, "error": str(err)}
 
     def get_taboo_words(self):
@@ -71,7 +71,7 @@ class ModerationController:
         try:
             words = self._get_tabooword_service().get_taboo_word()
             return {"ok": True, "words": words}
-        except Exception as err:
+        except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
             return {"ok": False, "error": str(err)}
 
     def add_taboo_word(self, word):
@@ -90,7 +90,8 @@ class ModerationController:
 
             return {"ok": False, "error": "Unable to add taboo word."}
 
-        except Exception as err:
+
+        except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
             return {"ok": False, "error": str(err)}
 
     def remove_taboo_word(self, word):
@@ -109,5 +110,6 @@ class ModerationController:
 
             return {"ok": False, "error": "Taboo word was not found."}
 
-        except Exception as err:
+
+        except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
             return {"ok": False, "error": str(err)}

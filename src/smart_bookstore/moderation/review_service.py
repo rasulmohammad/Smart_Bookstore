@@ -1,21 +1,24 @@
-from . import json_store, REVIEW_FILE
-from . import ModerationFilter, ConductEnforcer, OrderListPolicy
 #wait for the transactions package to be implement
-from smart_bookstore.transactions import OrderHistory
+#from smart_bookstore.transactions import OrderHistory
+
+from . import REVIEW_FILE, json_store
+from . import conduct_enforcer, moderation_filter, order_list_policy
+
 
 
 class ReviewService:
     def __init__(self):
         self.reviews = json_store.read(REVIEW_FILE, [])
-        self.moderation_filter = ModerationFilter.ModerationFilter()
-        self.conduct_enforcer = ConductEnforcer.ConductEnforcer()
-        self.order_list_policy = OrderListPolicy.OrderListPolicy()
+        self.moderation_filter = moderation_filter.ModerationFilter()
+        self.conduct_enforcer = conduct_enforcer.ConductEnforcer()
+        self.order_list_policy = order_list_policy.OrderListPolicy()
         # wait for the transactions package to be implement
-        self.order_history = OrderHistory.OrderHistory()
+        #self.order_history = OrderHistory.OrderHistory()
 
     def submit_review(self, user, book, star, text):
         #wait for the transactions package to be implement
-        is_purchased = self.order_history.has_purchased(user, book)
+        #is_purchased = self.order_history.has_purchased(user, book)
+        is_purchased = True
 
         taboo_count = self.moderation_filter.count_taboo(text)
 
