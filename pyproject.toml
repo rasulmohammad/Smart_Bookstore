@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "AI-enabled multimodal smart bookstore (local desktop app)"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["pywebview>=5", "opencv-python>=4.9"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
