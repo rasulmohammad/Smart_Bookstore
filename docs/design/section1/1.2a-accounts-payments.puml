@@ -1,0 +1,162 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam nodesep 50
+skinparam ranksep 65
+skinparam ArrowColor #2F4F8F
+skinparam ArrowFontColor #2F4F8F
+skinparam ArrowFontStyle italic
+skinparam ArrowFontSize 11
+skinparam class {
+  BorderColor #2F4F8F
+  StereotypeFontColor #FFFFFF
+}
+skinparam class<<entity>> {
+  BorderColor #A0522D
+  BackgroundColor #FDE9D9
+  HeaderBackgroundColor #B85C1E
+}
+skinparam class<<subsystem>> {
+  BorderColor #757575
+  BackgroundColor #F5F5F5
+  HeaderBackgroundColor #9E9E9E
+}
+skinparam class<<S1>> {
+  BackgroundColor #E3F2FD
+  HeaderBackgroundColor #1E88E5
+}
+skinparam class<<S2>> {
+  BackgroundColor #E8F5E9
+  HeaderBackgroundColor #43A047
+}
+skinparam class<<S3>> {
+  BackgroundColor #FFF8E1
+  HeaderBackgroundColor #F9A825
+}
+skinparam class<<S4>> {
+  BackgroundColor #F3E5F5
+  HeaderBackgroundColor #8E24AA
+}
+skinparam class<<S5>> {
+  BackgroundColor #E0F2F1
+  HeaderBackgroundColor #00897B
+}
+hide circle
+hide empty members
+hide <<S1>> stereotype
+hide <<S2>> stereotype
+hide <<S3>> stereotype
+hide <<S4>> stereotype
+hide <<S5>> stereotype
+left to right direction
+title 1.2a  Accounts & Payments (S1 + S3)
+class BiometricAuth <<S1>> {
+  + login(face_image, voice_clip)
+  + enroll_user(user_id, samples)
+  + create_session(user)
+}
+class FaceRecognizer <<S1>> {
+  + detect_face(image)
+  + identify_face(face)
+  + train_model(samples)
+}
+class VoiceClassifier <<S1>> {
+  + extract_features(audio)
+  + identify_speaker(audio)
+  + train_model(samples)
+}
+class AccountManager <<S1>> {
+  + check_status(user_id)
+  + suspend_user(user_id, reason)
+  + reinstate_user(user_id)
+  + add_warning(user_id)
+  + demote_user(user_id)
+}
+class TierPolicy <<S1>> {
+  + check_upgrade(user_id)
+  + promote_to_vip(user_id)
+}
+class TransactionService <<S3>> {
+  + purchase_book(user, book)
+  + apply_discount(user, price)
+  + apply_overdraft_fine(user)
+}
+class DepositService <<S3>> {
+  + deposit(user, amount)
+  + validate_amount(amount)
+}
+class OrderHistory <<S3>> {
+  + add_order(order)
+  + get_orders(user_id)
+  + has_purchased(user_id, book_id)
+}
+class Ledger <<S3>> {
+  + record_entry(user_id, type, amount)
+  + get_entries(period)
+}
+class FinanceReport <<S3>> {
+  + build_summary(period)
+  + total_revenue()
+  + total_fines()
+}
+class RecommendationEngine <<subsystem>> {
+  + personal_top3(user_id)
+}
+class ReviewService <<subsystem>> {
+  + submit_review(user, book, stars, text)
+}
+class ConductEnforcer <<subsystem>> {
+  + on_blocked(user)
+}
+class RagAssistant <<subsystem>> {
+  + handle_query(user, text)
+}
+class User <<entity>> {
+  - user_id
+  - name
+  - role
+  - status
+  - balance
+  - warnings
+}
+class Book <<entity>> {
+  - book_id
+  - title
+  - author
+  - category
+  - price
+  - stock
+  - avg_rating
+}
+BiometricAuth --> FaceRecognizer : uses
+BiometricAuth --> VoiceClassifier : uses
+BiometricAuth --> AccountManager : calls
+BiometricAuth --> User : reads
+AccountManager --> User : updates
+TierPolicy --> User : updates
+RecommendationEngine ..> OrderHistory : reads
+TransactionService --> OrderHistory : uses
+TransactionService --> Ledger : uses
+TransactionService --> User : updates
+TransactionService --> Book : updates
+TransactionService ..> AccountManager : calls
+TransactionService ..> TierPolicy : triggers
+DepositService --> Ledger : uses
+DepositService --> User : updates
+FinanceReport --> Ledger : reads
+FinanceReport --> OrderHistory : reads
+ReviewService ..> OrderHistory : calls
+ConductEnforcer ..> AccountManager : calls
+RagAssistant ..> FinanceReport : calls
+legend bottom
+  |= Color |= Subsystem |
+  |<#1E88E5>        | S1 Biometric Auth & User Management (Rasul) |
+  |<#F9A825>        | S3 Transaction, Deposit & Financial Processing (Dair) |
+  |<#9E9E9E>        | Class from another subsystem |
+  |<#B85C1E>        | Shared entity |
+  Solid arrow: inside one subsystem.  Dashed arrow: between subsystems.
+endlegend
+@enduml

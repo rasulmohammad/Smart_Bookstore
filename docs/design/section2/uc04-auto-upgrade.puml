@@ -1,0 +1,48 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-04  Account Automatic Upgrade (RC to VC)
+
+actor "RC" as RC
+participant "Desktop GUI" as GUI #607D8B
+participant "TransactionService\n(S3)" as TS #F9A825
+participant "TierPolicy\n(S1)" as TP #1E88E5
+participant "OrderHistory\n(S3)" as OH #F9A825
+database "users.json\n(User)" as U
+
+RC -> GUI : buy book
+GUI -> TS : purchase_book(user, book)
+TS -> TS : complete purchase (UC-07)
+TS -> TP : check_upgrade(user_id)
+TP -> U : read role, demoted flag
+alt role is VC
+  TP --> TS : no change
+else user was demoted before
+  TP --> TS : no change (demotion blocks re-promotion)
+else RC, never demoted
+  TP -> OH : get_orders(user_id)
+  OH --> TP : order list
+  TP -> TP : count purchases, sum spending
+  alt purchases > 3 OR spending > $200
+    TP -> U : promote_to_vip(user_id)\nrole = VC
+    TP --> TS : upgraded
+  else thresholds not met
+    TP --> TS : no change
+  end
+end
+TS --> GUI : purchase result
+GUI --> RC : receipt\n(+ "You are now a VIP" notice if upgraded)
+@enduml

@@ -1,51 +1,71 @@
 # Section 1 notes (paste-ready)
 
-Each section below has three parts:
+The structure follows Group E's Phase 2 report (College0):
+- a short introduction paragraph under "1. Introduction",
+- 1.1 with MVC bullets,
+- 1.2 with the class diagram,
+- 1.3 to 1.7 each with three numbered parts (Bryant's format): Subsystem Overview, Core Responsibilities and Functionalities, and Key Classes and Their Relationships. The content follows Group E's outline (purpose, tools, duties, shared classes and data, class relationships), but the wording follows our Phase 1 SRS.
+
+Each section below has:
 - **Image**: the PNG to insert (Insert > Image > Upload from computer).
 - **Text to paste**: goes under the heading in the Google Doc.
-- **For the team**: items to check before you submit. Do not paste these.
+- **For the team**: items to settle before you submit. Do not paste these.
 
-The `.puml` file next to each PNG is the source. Edit it and render it again if the team changes a class name.
+The class diagrams are generated from one list in `gen_class_diagrams.py`, so class and method names are the same in every image. To change a class, edit that file, run `python3 gen_class_diagrams.py`, and render the `.puml` files again.
+
+---
+
+## 1. Introduction (paragraph above 1.1)
+
+**Text to paste:**
+
+The AI-Enabled Multimodal Smart Bookstore is a standalone desktop application that combines everyday bookstore operations with local AI features. Implemented in Python, it keeps all data in a structured local JSON store and runs every model on the host machine: YOLOv8 for face recognition, a librosa and PyTorch classifier for voice verification, and Ollama for the RAG chat assistant. Access is governed by four roles, Visitor (VS), Registered Customer (RC), VIP Customer (VC), and Super-User (SU), each with its own privileges.
+
+Development is split across five subsystems, one per team member. All five share the same JSON store and two common entities, User and Book, and exchange requests only through the class interfaces defined in the collaboration class diagram (Section 1.2).
 
 ---
 
 ## 1.1 Overall System Architecture
 
-**Image:** `1.1-overall-architecture.png`
+**Image:** `1.1a-high-level-architecture.png`
 
 **Text to paste:**
 
-The Smart Bookstore is a local desktop application. It follows the Model-View-Controller (MVC) pattern and has four layers:
+The architecture is organized in three layers based on the Model-View-Controller (MVC) design:
 
-1. **View layer.** One desktop window (MainWindow). It shows the screens for each subsystem. MainWindow holds the current Session and shows or hides screens based on the user's role (VS, RC, VC, SU).
-2. **Controller layer.** It holds all business rules. Each of the five subsystems has its own controllers. A subsystem calls another subsystem only through that subsystem's controller or repository (dashed arrows).
-3. **Local AI services.** YOLOv8 for face recognition, a librosa + PyTorch classifier for voice, an image matcher for cover search, and a vector index with Ollama for the RAG chat. All models run on the local machine. No cloud service is used.
-4. **Model layer.** Repositories read and write JSON files through one shared JsonStore class. JsonStore writes to a temporary file and then renames it, so a crash cannot leave a half-written file.
+- Model: Local JSON files hold all persistent data (users, books, orders, ledger, reviews, censored words, order lists, and the browse log), along with the document folder used by the RAG assistant. A shared JsonStore class manages every read and write. It saves changes to a temporary file before replacing the original, so a crash cannot corrupt stored data.
+- View: A single desktop GUI window presents the login, home, catalog, book detail, chat, and SU administration screens. Screens are shown or hidden according to the active user's role.
+- Controller: The classes of the five subsystems (Section 1.2) contain all business rules and call the local AI services (YOLOv8, the voice classifier, the image matcher, and Ollama) when a feature requires them.
 
-All data is in a local `data/` folder. The system uses JSON files and no database, as the project description allows.
+The entire system operates offline. No component depends on a cloud service or a remote database server.
 
 **For the team:**
-- The diagram does not name a GUI library (Tkinter, PyQt, etc.). Add it to the text when the team decides.
-- The creative feature is not in any diagram yet. Add it when the team chooses it.
+- Name the GUI library (Tkinter, PyQt, etc.) in the first sentence of the Introduction when the team decides.
+- `1.1-overall-architecture.png` (the detailed version) is no longer recommended. It uses older class names, and Section 1.2 now shows the detail. Group E used text only in 1.1.
 
 ---
 
 ## 1.2 Collaboration Class Diagram: Full System
 
-**Image:** `1.2-collaboration-class-diagram.png`
+**Images (in this order):**
+1. `1.2a-accounts-payments.png`: Subsystems 1 and 3
+2. `1.2b-catalog-inventory.png`: Subsystems 2 and 5
+3. `1.2c-reviews-moderation.png`: Subsystem 4
 
 **Text to paste:**
 
-This diagram shows all major classes of the five subsystems and how they collaborate. Each colored box is one subsystem. Black arrows are calls inside one subsystem. Red arrows are calls between subsystems. Dashed arrows show that a class creates or returns an entity.
+Because of its size, the collaboration class diagram is presented in three parts, each grouping the subsystems that exchange the most requests. Every class lists its primary methods, and its header color identifies the owning subsystem, as shown in each part's legend. Gray classes belong to a subsystem detailed in a different part and display only the method being invoked. User and Book are shared entities read or updated by several subsystems. Solid arrows represent calls within a subsystem, and dashed arrows represent calls across subsystems.
 
-The main cross-subsystem collaborations are:
-- **Purchase (S3 to S1, S2):** TransactionService updates the balance through UserRepository, lowers stock through BookRepository, calls AccountManager to suspend an account with a negative balance, and calls TierPolicy to check for a VIP upgrade.
-- **Moderation (S4 to S1, S3):** ConductEnforcer calls AccountManager to add warnings, suspend, or demote. ReviewService asks OrderRepository whether the reviewer bought the book, to set the review weight.
-- **Recommendation (S2 to S3):** RecommendationEngine reads purchase history from OrderRepository.
-- **RAG chat (S5 to S3):** RagAssistant calls FinanceReport only when the user is an SU.
-- **Inventory (S5 to S2, S4):** InventoryManager edits BookRepository, uses BrowseTracker to find books that are rarely viewed, and reads the to-order / no-order lists from OrderListPolicy.
+- Part 1 (Accounts & Payments): Subsystems 1 and 3. Every purchase, deposit, and penalty alters a customer's account, which makes these the most tightly coupled subsystems.
+- Part 2 (Catalog, Chat & Inventory): Subsystems 2 and 5. Both operate on the book catalog, and inventory pruning depends on browsing data.
+- Part 3 (Reviews & Moderation): Subsystem 4, together with the classes it invokes in Subsystems 1 and 3.
 
-Account state (status, tier, warnings, balance) has one owner: Subsystem 1. Other subsystems change it only through AccountManager, TierPolicy, or UserRepository.
+Cross-subsystem interactions:
+- Purchase: TransactionService (S3) asks AccountManager (S1) to suspend accounts that fall below zero, and has TierPolicy (S1) evaluate VIP promotion.
+- Moderation: ConductEnforcer (S4) directs AccountManager (S1) to record a warning. ReviewService (S4) checks OrderHistory (S3) to determine the weight of a review.
+- Recommendation: RecommendationEngine (S2) draws purchase history from OrderHistory (S3).
+- RAG chat: RagAssistant (S5) queries FinanceReport (S3), restricted to SU users.
+- Inventory: InventoryManager (S5) relies on BrowseTracker (S2) to identify rarely viewed books, and reads the to-order and no-order lists from OrderListPolicy (S4).
 
 ---
 
@@ -55,23 +75,24 @@ Account state (status, tier, warnings, balance) has one owner: Subsystem 1. Othe
 
 **Text to paste:**
 
-This subsystem identifies users with face and voice samples and owns all account state.
+1. Subsystem Overview
+The Biometric Authentication & User Management subsystem is the entry point to the Smart Bookstore and the single owner of account state. Implemented in Python, it performs face detection and recognition through the YOLOv8 deep learning framework (ultralytics). Voice verification relies on MFCC features extracted with librosa and passed to a lightweight PyTorch audio classifier. User records persist in the local JSON store, and the trained face and voice models are saved locally, so no biometric data leaves the machine.
 
-Class responsibilities:
-- **AuthView:** Shows the login screen, captures a face image and a voice clip, and lets a visitor continue without logging in.
-- **EnrollmentView:** Captures training samples when a new RC/VC/SU is registered.
-- **SuspendedUsersView (SU):** Lists suspended accounts and lets the SU reinstate one.
-- **BiometricAuth:** Sends the samples to both classifiers, compares the confidence to a threshold, checks the account status, and creates the Session.
-- **FaceRecognizer (YOLOv8):** Detects the face in the image and classifies it as a known user.
-- **VoiceClassifier (librosa + PyTorch):** Extracts MFCC features from the clip and classifies the speaker.
-- **AccountManager:** Checks status, suspends, reinstates, adds warnings, and demotes VC to RC. Subsystems 3 and 4 call it.
-- **TierPolicy:** After each purchase, promotes an RC to VC when purchases > 3 or total spent > $200.
-- **UserRepository / User / Session:** Read and write `users.json`. Session holds the logged-in user and role.
+2. Core Responsibilities and Functionalities
+Its duties cover biometric enrollment for new customers, multimodal login, account suspension and reinstatement, warning tracking, VC demotion, and automatic promotion of an RC to VC.
+Other subsystems depend on it for account changes. TransactionService requests suspensions and tier checks after purchases, and ConductEnforcer reports moderation violations. All account information is read from and written to the shared User records.
+
+3. Key Classes and Their Relationships
+The subsystem consists of the following classes:
+- BiometricAuth: Coordinates login and enrollment. Delegates identification to FaceRecognizer and VoiceClassifier, then confirms through AccountManager that the account is in good standing before opening a session.
+- FaceRecognizer: Locates the face in a webcam frame and matches it to an enrolled user. Its model is trained on the samples captured during enrollment. Invoked by BiometricAuth.
+- VoiceClassifier: Converts a recorded voice clip into audio features and predicts the speaker. Trained on enrollment samples. Invoked by BiometricAuth.
+- AccountManager: Enforces account state rules, including status checks, suspension, reinstatement, warning counts, and VC demotion. Serves requests from BiometricAuth, TransactionService, and ConductEnforcer.
+- TierPolicy: Applies the VIP promotion rule (more than 3 purchases or more than $200 in total spending). Evaluated by TransactionService after every completed purchase.
 
 **For the team:**
-- The project description says log in with face **and/or** voice. UC-01 in the SRS requires **both**. The design supports either. Pick one rule and state it.
+- The project description says log in with face **and/or** voice. UC-01 requires **both**. The design supports either. Pick one rule and state it.
 - UC-03 allows reinstatement at balance ≥ $0. The project description says the account must have **positive** money. Decide if $0 is enough.
-- The description requires a procedure to **train** the face/voice classifier. No use case covers enrollment. I added EnrollmentView and `train()` methods for this.
 
 ---
 
@@ -81,21 +102,23 @@ Class responsibilities:
 
 **Text to paste:**
 
-This subsystem shows the top-3 books on the home page and lets users browse and search the catalog by text or image.
+1. Subsystem Overview
+The Catalog Search & Recommendation subsystem governs how customers discover books in the Smart Bookstore. Implemented in Python, it supports text-based filtering over the book catalog as well as image-based search, where a local vision model converts an uploaded picture into a feature vector for comparison against cover art and internal figures. Book metadata and browsing activity persist in the local JSON store.
 
-Class responsibilities:
-- **HomeView:** Shows the top-3 books.
-- **CatalogView:** Browse by category, author, or year. Search by keywords or by an uploaded image.
-- **BookDetailView:** Shows one book with its stock, rating, and reviews. Opens the purchase and review screens.
-- **RecommendationEngine:** For VS and SU, returns the 3 most purchased and browsed books overall. For RC and VC, returns 3 books based on that user's browsing and purchase history. Falls back to the global list when the user has no history.
-- **SearchService:** Filters `books.json` by metadata and keywords. Sends image queries to ImageMatcher.
-- **ImageMatcher:** Converts an image to a feature vector and returns the closest book covers or figures.
-- **BrowseTracker:** Records each book view in `browse_log.json`. RecommendationEngine and InventoryManager use this log.
-- **BookRepository / Book:** Read and write `books.json`.
+2. Core Responsibilities and Functionalities
+Its duties cover the role-aware top-3 display on the home page, filtering by category, author, and publication year, keyword search, and image search. Every book view is logged, so recommendations and inventory decisions reflect real browsing behavior.
+Purchase records come from OrderHistory in the transaction subsystem, and the browsing log is supplied to InventoryManager for pruning decisions. Book data is read from the shared Book records.
+
+3. Key Classes and Their Relationships
+The subsystem consists of the following classes:
+- RecommendationEngine: Generates the top-3 list. Visitors and the SU see site-wide popular titles, while RC and VC users receive picks based on their own purchase and browsing history. Draws on BrowseTracker and OrderHistory, and reverts to the site-wide list for users with no history.
+- SearchService: Processes catalog filtering by category, author, or year, along with keyword queries. Forwards image queries to ImageMatcher.
+- ImageMatcher: Encodes an image as a feature vector and ranks books by visual similarity. Serves SearchService.
+- BrowseTracker: Logs each book view and reports per-user history and the least-viewed titles. Supplies data to RecommendationEngine and InventoryManager.
 
 **For the team:**
 - The project description says image search works on the cover **or internal figures**. UC-06 mentions only covers. The image index can hold both.
-- The SRS does not say which vision model ImageMatcher uses. Name it in the text.
+- Name the vision model ImageMatcher uses (for example a CLIP model or a pretrained CNN) in the paragraph.
 
 ---
 
@@ -105,19 +128,23 @@ Class responsibilities:
 
 **Text to paste:**
 
-This subsystem handles purchases, deposits, fines, and the financial records the SU can view.
+1. Subsystem Overview
+The Transaction, Deposit & Financial Processing subsystem manages every movement of money within the Smart Bookstore. Implemented in Python, it records each order and each balance change in the local JSON store, which gives the system a complete record for financial reporting.
 
-Class responsibilities:
-- **PurchaseView / DepositView:** Confirm a purchase and show the receipt. Accept a deposit amount and show the new balance.
-- **FinanceView (SU):** Shows the financial summary.
-- **TransactionService:** Applies the 10% VC discount, compares price to balance, deducts the price, applies the $1 overdraft fine, lowers stock, writes the order and ledger entries, then calls AccountManager (suspend if balance < 0) and TierPolicy (upgrade check).
-- **DepositService:** Checks that the amount is > 0, credits the balance, and writes a ledger entry.
-- **FinanceReport:** Builds totals from the ledger and orders. The SU finance view and the RAG chat (SU only) use it.
-- **OrderRepository / Order:** Read and write `orders.json`. Also answers "did this user buy this book?" for review weighting.
-- **Ledger / LedgerEntry:** Append-only record of every PURCHASE, DEPOSIT, and FINE in `ledger.json`.
+2. Core Responsibilities and Functionalities
+Its duties cover book purchases with balance deduction, the 10% VC discount, the $1 overdraft penalty, fund deposits, and the SU-only financial summary.
+After a purchase, it notifies the account subsystem through AccountManager and TierPolicy. Its order records feed RecommendationEngine and ReviewService, and its financial totals are available to RagAssistant for SU queries. Account balances and book stock are updated in the shared User and Book records.
+
+3. Key Classes and Their Relationships
+The subsystem consists of the following classes:
+- TransactionService: Carries out the full purchase flow. Applies the VC discount, assesses the $1 penalty when the price exceeds the balance, adjusts balance and stock, and records the order. Requests a suspension from AccountManager when the balance goes negative, and asks TierPolicy to evaluate a VIP upgrade.
+- DepositService: Validates that a deposit is a positive amount, credits it to the customer's balance, and logs it in the Ledger.
+- OrderHistory: Maintains the record of all completed orders and confirms whether a customer purchased a given book. Written by TransactionService and queried by FinanceReport, RecommendationEngine, and ReviewService.
+- Ledger: Keeps an entry for every purchase, deposit, and penalty. Written by TransactionService and DepositService, and read by FinanceReport.
+- FinanceReport: Compiles revenue and penalty totals from the Ledger and OrderHistory. Queried by RagAssistant when the SU asks a financial question.
 
 **For the team:**
-- The project description says a purchase that costs more than the balance gets a $1 fine. It does not say if the purchase still goes through. UC-07 completes the purchase and makes the balance negative. Confirm this with the team, because it decides whether TransactionService saves the order.
+- The project description says a purchase that costs more than the balance gets a $1 fine. It does not say if the purchase still goes through. UC-07 completes the purchase and makes the balance negative. Confirm this, because it decides whether TransactionService saves the order.
 
 ---
 
@@ -127,24 +154,27 @@ Class responsibilities:
 
 **Text to paste:**
 
-This subsystem accepts ratings and comments, filters taboo words, applies conduct penalties, and keeps the to-order and no-order lists.
+1. Subsystem Overview
+The Content Moderation & Community Reviews subsystem oversees book reviews and customer conduct in the Smart Bookstore. Implemented in Python, it stores reviews, the censored word glossary, and the book order lists in the local JSON store.
 
-Class responsibilities:
-- **ReviewView:** Form for 1–5 stars and a comment.
-- **TabooWordView (SU):** Lets the SU add or remove taboo words.
-- **ReviewService:** Sends the text to ModerationFilter, saves the review, gives a higher weight to reviews from buyers, updates the book's average rating, and calls OrderListPolicy.
-- **ModerationFilter:** Counts taboo words, replaces each with `*`, and marks the review blocked when the count is above the limit.
-- **ConductEnforcer:** When a review is blocked, adds a warning through AccountManager. AccountManager suspends or demotes based on the warning count.
-- **TabooWordManager:** Reads and writes `taboo_words.json`.
-- **OrderListPolicy:** A book with more than 3 ratings and an average below 2 goes on the no-order list. A book with more than 3 ratings and an average above 4 goes on the to-order list. Writes `order_lists.json`.
-- **ReviewRepository / Review:** Read and write `reviews.json`.
+2. Core Responsibilities and Functionalities
+Its duties cover review submission with 1 to 5 star ratings, real-time scanning of comments against the censored word glossary, masking of flagged words with asterisks (*), and placement of books on the to-order or no-order list based on their ratings.
+Purchase verification comes from OrderHistory, violations are reported to AccountManager, and the order lists are made available to InventoryManager. Book, account, and glossary data are read from the shared records.
+
+3. Key Classes and Their Relationships
+The subsystem consists of the following classes:
+- ReviewService: Accepts and validates reviews, then recalculates each book's weighted average rating, giving more weight to verified buyers. Passes comment text to ModerationFilter, confirms purchases through OrderHistory, and notifies ConductEnforcer and OrderListPolicy.
+- ModerationFilter: Detects, counts, and masks censored words in review text. Pulls the current glossary from TabooWordManager.
+- TabooWordManager: Gives the SU control over the censored word glossary, including adding and removing words. Supplies the glossary to ModerationFilter.
+- ConductEnforcer: Reacts to blocked reviews by instructing AccountManager to record a warning against the author.
+- OrderListPolicy: Applies the rating thresholds that decide whether a book belongs on the to-order list or the no-order list. Refreshed by ReviewService after each new review, and consulted by InventoryManager.
 
 **For the team (the SRS and the project description disagree here):**
 - **Block limit:** the description blocks a comment with **more than 3** taboo words (4 or more). UC-10 blocks at **3 or more**.
-- **Who gets a warning:** the description warns only the author of a **blocked** comment. UC-10 also warns for 0–2 masked words.
-- **VC penalty:** the description says an RC with more than 2 warnings is suspended and "a VC will be demoted". UC-10 demotes a VC after one blocked comment. The description most likely means a VC with more than 2 warnings is demoted.
+- **Who gets a warning:** the description warns only the author of a **blocked** comment. UC-10 also warns for 0 to 2 masked words.
+- **VC penalty:** the description says an RC with more than 2 warnings is suspended and "a VC will be demoted". UC-10 demotes a VC after one blocked comment.
 - **Who can review:** the description says **any user** can comment, and buyers get a higher weight. UC-09 allows only buyers.
-- The to-order / no-order lists are in the project description but not in the SRS. I added OrderListPolicy for them.
+- The to-order and no-order lists are in the project description but not in the SRS. OrderListPolicy covers them.
 
 ---
 
@@ -154,17 +184,44 @@ Class responsibilities:
 
 **Text to paste:**
 
-This subsystem answers chat questions with local documents or the local LLM, and lets the SU manage the book inventory.
+1. Subsystem Overview
+The RAG Intelligence & Inventory Administration subsystem powers the in-app chat assistant and the SU's catalog management tools. Implemented in Python, the assistant uses retrieval-augmented generation (RAG). Store and team documents are embedded through a locally hosted Ollama model and kept in a local vector index, so every query is answered without cloud API dependencies. Book and account data persist in the local JSON store.
 
-Class responsibilities:
-- **ChatView:** Text box for questions. Shows the answer and its source.
-- **InventoryView (SU):** Form to add a book, and buttons to remove one or auto-prune rarely viewed books.
-- **RagAssistant:** Checks the role with AccessPolicy, searches the local documents with VectorIndex, and answers from them when the match is good enough (answer is labeled "answered via RAG"). Otherwise it sends the question to the Ollama LLM (answer is labeled "answered via LLM").
-- **AccessPolicy:** Decides what each role may ask about. VS < RC < VC < SU. Only the SU gets financial reports.
-- **VectorIndex:** Stores embeddings of the files in `rag_docs/` and returns the closest passages with a score.
-- **OllamaClient:** Calls the local Ollama server for embeddings and text generation.
-- **InventoryManager:** Checks required fields and price > 0, adds and removes books, and uses browse data and the order lists to choose books to prune or reorder.
+2. Core Responsibilities and Functionalities
+Its duties cover answering customer questions with role-based context, labeling each response as "answered via RAG" when it comes from local documents or "answered via LLM" when the local model answers on its own, and restricting financial data to the SU. On the inventory side, it lets the SU add and remove books and automatically prunes titles that see little interest.
+Financial answers are sourced from FinanceReport, browsing data from BrowseTracker, and order list status from OrderListPolicy. User roles are read from the shared User records, and catalog changes are written to the shared Book records.
+
+3. Key Classes and Their Relationships
+The subsystem consists of the following classes:
+- RagAssistant: Accepts the user's question, verifies permissions through AccessPolicy, retrieves supporting passages from VectorIndex, and has OllamaClient compose the response. Tags each response with its source, and consults FinanceReport only for SU financial queries.
+- AccessPolicy: Maps the user's role to the information the assistant may reveal, reserving financial reports for the SU. Consulted by RagAssistant before any retrieval.
+- VectorIndex: Holds document embeddings and returns the most relevant passages with a similarity score. Relies on OllamaClient to generate embeddings.
+- OllamaClient: Provides the connection to the local Ollama server for embedding and text generation. Shared by RagAssistant and VectorIndex.
+- InventoryManager: Validates required fields and a positive price before adding a book, removes books on SU request, and prunes rarely viewed titles. Draws on BrowseTracker for view counts and on OrderListPolicy for list status.
 
 **For the team:**
-- The project description says answers get **increasingly more** detail from VS to RC to VC to SU. UC-12 only separates SU from the others. Define what each of the four roles can see.
-- Every answer must say whether it came from RAG or the LLM. `Answer.source` holds this.
+- The project description says answers get **more** detail from VS to RC to VC to SU. UC-12 only separates SU from the others. Define what each of the four roles can see.
+
+---
+
+## 2.1 Subsystem 1 Use Cases (Rasul)
+
+**Text to paste:** see the chat reply of 2026-11-24 (UC-01 to UC-04, in Bryant's Actor / Normal Scenario / Exceptional Scenario format).
+
+**For the team:**
+- Decided 2026-11-24: a demotion (VC to RC) blocks re-promotion for now. The User record needs a `demoted` flag. This may be made less strict later.
+- UC-03 uses a positive balance (> $0) to match the project description. The Phase 1 SRS said >= $0.
+
+---
+
+# Corrections to the Google Doc ("Jie Wei Report 2")
+
+Found by reading the doc and comparing it with Group E's report:
+
+1. **Stray "T" characters** under the 1.2, 1.5, 1.6, and 1.7 headings. Delete them.
+2. **Heading 1.3** says "Biometric **Authorization**". The TOC and SRS say "Authentication". Change the heading.
+3. **Revision history** date "11/17" has no year. Use "11/17/2026", the same as the first row.
+4. **Heading 4** says "psuedo-code". Change to "pseudo-code".
+5. **Placeholders still in the doc:** "[include E/R Diagram for the whole system]", "[explain the E/R diagram for this system]" (3.1), and "[INPUT FEATURE CHOSEN TOO]" (5.7). Group E submitted their PDF with "[TEAM: Insert the overall collaboration/class diagram here ...]" still in 1.2. Search for "[" before you export.
+6. **"1. Introduction"** has no text before 1.1. Group E has a paragraph there. Use the Introduction text above.
+7. **Library names per subsystem:** Group E names the libraries each subsystem uses (Flask, sqlite3, APScheduler, pandas, ChromaDB). The paragraphs above name YOLOv8, librosa, PyTorch, and Ollama. Add the GUI library and the image search model when the team decides.

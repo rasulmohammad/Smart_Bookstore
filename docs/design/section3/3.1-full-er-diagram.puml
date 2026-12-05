@@ -1,0 +1,217 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam ArrowColor #37474F
+skinparam class {
+  BorderColor #37474F
+  AttributeIconSize 0
+}
+hide circle
+hide methods
+hide stereotype
+
+skinparam class<<S1>> {
+  BackgroundColor #E3F2FD
+  HeaderBackgroundColor #90CAF9
+}
+skinparam class<<S2>> {
+  BackgroundColor #E8F5E9
+  HeaderBackgroundColor #A5D6A7
+}
+skinparam class<<S3>> {
+  BackgroundColor #FFF8E1
+  HeaderBackgroundColor #FFE082
+}
+skinparam class<<S4>> {
+  BackgroundColor #F3E5F5
+  HeaderBackgroundColor #CE93D8
+}
+skinparam class<<S5>> {
+  BackgroundColor #E0F2F1
+  HeaderBackgroundColor #80CBC4
+}
+
+title Full System E-R Diagram (crow's foot notation)
+
+entity "User" as User <<S1>> {
+  * user_id : integer <<PK>>
+  --
+  name : string
+  role : string
+  status : string
+  balance_cents : integer
+  warnings : integer
+  demoted : boolean
+  created_at : datetime
+}
+
+entity "BiometricProfile" as Bio <<S1>> {
+  * user_id : integer <<PK, FK>>
+  --
+  face_sample_dir : string
+  voice_sample_dir : string
+  enrolled_at : datetime
+}
+
+entity "Suspension" as Susp <<S1>> {
+  * suspension_id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  reason : string
+  suspended_at : datetime
+  reinstated_at : datetime (null)
+  reinstated_by : integer <<FK>> (null)
+}
+
+entity "Book" as Book <<S2>> {
+  * book_id : integer <<PK>>
+  --
+  title : string
+  author : string
+  category : string
+  year : integer
+  price_cents : integer
+  stock : integer
+  cover_path : string (null)
+  avg_rating : number (null)
+  is_active : boolean
+}
+
+entity "BookImage" as BookImage <<S2>> {
+  * image_id : integer <<PK>>
+  --
+  book_id : integer <<FK>>
+  image_path : string
+  kind : string
+  embedding : list of float
+}
+
+entity "BrowseLog" as Browse <<S2>> {
+  * view_id : integer <<PK>>
+  --
+  book_id : integer <<FK>>
+  user_id : integer <<FK>> (null)
+  viewed_at : datetime
+}
+
+entity "Order" as Order <<S3>> {
+  * order_id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  book_id : integer <<FK>>
+  price_paid_cents : integer
+  ordered_at : datetime
+}
+
+entity "LedgerEntry" as Ledger <<S3>> {
+  * entry_id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  order_id : integer <<FK>> (null)
+  type : string
+  amount_cents : integer
+  created_at : datetime
+}
+
+entity "Review" as Review <<S4>> {
+  * review_id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  book_id : integer <<FK>>
+  star_rating : integer
+  comment : text
+  filtered_comment : text
+  is_visible : boolean
+  is_verified_buyer : boolean
+  created_at : datetime
+}
+
+entity "Warning" as Warning <<S4>> {
+  * warning_id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  review_id : integer <<FK>> (null)
+  reason : text
+  issued_at : datetime
+}
+
+entity "TabooWord" as Taboo <<S4>> {
+  * word_id : integer <<PK>>
+  --
+  word : string <<UNIQUE>>
+}
+
+entity "OrderList" as OrderList <<S4>> {
+  * book_id : integer <<PK, FK>>
+  --
+  list : string
+  updated_at : datetime
+}
+
+entity "Document" as Doc <<S5>> {
+  * doc_id : integer <<PK>>
+  --
+  title : string
+  source_path : string
+  access_level : string
+  updated_at : datetime
+}
+
+entity "DocumentChunk" as Chunk <<S5>> {
+  * chunk_id : integer <<PK>>
+  --
+  doc_id : integer <<FK>>
+  text : text
+  embedding : list of float
+}
+
+entity "InventoryLog" as InvLog <<S5>> {
+  * log_id : integer <<PK>>
+  --
+  book_id : integer <<FK>>
+  action : string
+  performed_by : integer <<FK>>
+  timestamp : datetime
+}
+
+' ---- S1 ----
+User ||--o| Bio : has
+User ||--o{ Susp : "is suspended in"
+User |o--o{ Susp : "reinstates (SU)"
+' ---- S2 ----
+Book ||--o{ BookImage : has
+Book ||--o{ Browse : "viewed in"
+User |o--o{ Browse : views
+' ---- S3 ----
+User ||--o{ Order : places
+Book ||--o{ Order : "sold in"
+User ||--o{ Ledger : "balance changed by"
+Order |o--o{ Ledger : "charged in"
+' ---- S4 ----
+User ||--o{ Review : writes
+Book ||--o{ Review : "reviewed in"
+User ||--o{ Warning : receives
+Review |o--o{ Warning : causes
+Book ||--o| OrderList : "listed in"
+' ---- S5 ----
+Doc ||--|{ Chunk : "split into"
+Book ||--o{ InvLog : "changed in"
+User ||--o{ InvLog : "performs (SU)"
+
+legend right
+  <back:#90CAF9> S1 </back> Biometric Auth & User Management
+  <back:#A5D6A7> S2 </back> Catalog Search & Recommendation
+  <back:#FFE082> S3 </back> Transaction, Deposit & Finance
+  <back:#CE93D8> S4 </back> Moderation & Reviews
+  <back:#80CBC4> S5 </back> RAG & Inventory
+  ""||--o{"" one to zero or more
+  ""||--o|"" one to zero or one
+  ""|o--o{"" optional (nullable FK)
+  TabooWord has no links: it is a stand-alone word list.
+endlegend
+@enduml

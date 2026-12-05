@@ -1,0 +1,47 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-06  Multimodal Book Search & Filtering
+
+actor "User (VS/RC/VC/SU)" as U
+participant "CatalogView" as CV #607D8B
+participant "SearchService\n(S2)" as SS #43A047
+participant "ImageMatcher\n(S2)" as IM #43A047
+participant "BrowseTracker\n(S2)" as BT #43A047
+database "books.json\n+ image index" as DB
+
+U -> CV : filters, keywords, and/or an image
+CV -> SS : browse(category, author, year)
+CV -> SS : search_keywords(text)
+opt image supplied
+  CV -> SS : search_image(image)
+  SS -> IM : embed_image(image)
+  IM -> DB : find_similar(vector, k)\n(covers and internal figures)
+  IM --> SS : books ranked by best image match
+end
+SS -> SS : keep books that satisfy all supplied inputs
+alt unreadable image
+  SS --> CV : error, keep filters and keywords
+else no matches
+  SS --> CV : empty result, let user revise
+else results found
+  SS --> CV : result list
+  CV --> U : show results
+  opt user opens a book
+    CV -> BT : log_view(user_id, book_id)
+  end
+end
+@enduml
