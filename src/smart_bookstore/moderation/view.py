@@ -1,9 +1,3 @@
-
-import webview
-
-from smart_bookstore.moderation import ReviewService
-
-
 HTML = """
 <!doctype html>
 <html>
@@ -143,7 +137,7 @@ HTML = """
             return;
         }
 
-        const result = await pywebview.api.submit_review(
+        const result = await pywebview.api.moderation.submit_review(
             user, book, rating, comment
         );
 
@@ -165,7 +159,7 @@ HTML = """
             return;
         }
 
-        const result = await pywebview.api.get_reviews(book);
+        const result = await pywebview.api.moderation.get_reviews(book);
 
         container.replaceChildren();
 
@@ -202,73 +196,3 @@ HTML = """
 </body>
 </html>
 """
-
-
-class CommentApi:
-
-    def __init__(self):
-        self.review_service = ReviewService.ReviewService()
-
-    def submit_review(self, user, book, rating, comment):
-
-        if not 1 <= rating <= 5:
-            return {
-                "ok": False,
-                "error": "Rating must be between 1 and 5."
-            }
-
-        try:
-            result = self.review_service.submit_review(
-                user,
-                book,
-                rating,
-                comment
-            )
-
-            if not result:
-                return {
-                    "ok": False,
-                    "error": "Your comment was blocked because it contains more than 3 taboo words."
-                }
-
-            return {"ok": True}
-
-        except Exception as err:
-            return {
-                "ok": False,
-                "error": str(err)
-            }
-
-    def get_reviews(self, book_id):
-
-        try:
-            reviews = self.review_service.get_reviews(book_id)
-
-            return {
-                "ok": True,
-                "reviews": reviews
-            }
-
-        except Exception as err:
-            return {
-                "ok": False,
-                "error": str(err)
-            }
-
-
-def main():
-    api = CommentApi()
-
-    webview.create_window(
-        "Book Reviews",
-        html=HTML,
-        js_api=api,
-        width=750,
-        height=750
-    )
-
-    webview.start()
-
-
-if __name__ == "__main__":
-    main()
