@@ -1,0 +1,42 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-05  View Top 3 Recommended Books
+
+actor "User (VS/RC/VC/SU)" as U
+participant "HomeView" as HV #607D8B
+participant "RecommendationEngine\n(S2)" as RE #43A047
+participant "BrowseTracker\n(S2)" as BT #43A047
+participant "OrderHistory\n(S3)" as OH #F9A825
+database "books.json /\nbrowse_log.json" as DB
+
+U -> HV : open home screen
+HV -> RE : get_top3(user)
+alt role is VS or SU
+  RE -> DB : rank catalog by store-wide\npurchase and browse activity
+else role is RC or VC
+  RE -> BT : get_history(user_id)
+  RE -> OH : get_orders(user_id)
+  RE -> RE : rank books for this customer
+  alt no usable history
+    RE -> DB : fall back to store-wide list
+  end
+end
+RE --> HV : up to 3 books
+HV --> U : show titles\n(or empty state if fewer than 3)
+U -> HV : open a book detail page
+HV -> BT : log_view(user_id, book_id)
+@enduml

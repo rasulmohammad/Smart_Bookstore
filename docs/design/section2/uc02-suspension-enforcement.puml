@@ -1,0 +1,38 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-02  Account State & Suspension Enforcement
+
+participant "TransactionService\n(S3)" as TS #F9A825
+participant "ConductEnforcer\n(S4)" as CE #8E24AA
+participant "AccountManager\n(S1)" as AM #1E88E5
+database "users.json\n(User, Suspension)" as U
+actor "User" as USER
+
+alt balance < $0 after a purchase
+  TS -> AM : suspend_user(user_id, "Negative balance")
+else RC gets more than 2 warnings
+  CE -> AM : add_warning(user_id)
+  AM -> AM : suspend_user(user_id, "More than 2 warnings")
+end
+AM -> U : status = Suspended\ncreate Suspension record (reason)
+alt account already Suspended
+  AM -> U : add reason to open Suspension record
+end
+AM -> USER : end session,\nremove login/purchase/review rights
+AM --> USER : show suspension notice + reason
+note over CE, AM : A VC author is demoted to RC instead of suspended (see UC-04 rule)
+@enduml

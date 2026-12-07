@@ -1,0 +1,79 @@
+name: Discord PR notify
+
+on:
+  pull_request:
+    types: [opened, closed]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide heading
+        id: msg
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+        run: |
+          HEADING=""
+          COLOR=""
+          if [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "opened" ]; then
+            HEADING="Pull Request Opened"
+            COLOR="3447003"   # blue
+          elif [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "closed" ] && [ "$MERGED" = "true" ]; then
+            HEADING="Pull Request Merged"
+            COLOR="10181046"  # purple
+          elif [ "$EVENT" = "pull_request_review" ] && [ "$REVIEW_STATE" = "approved" ]; then
+            HEADING="Pull Request Approved"
+            COLOR="3066993"   # green
+          fi
+          if [ -z "$HEADING" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "send=true" >> "$GITHUB_OUTPUT"
+            echo "heading=$HEADING" >> "$GITHUB_OUTPUT"
+            echo "color=$COLOR" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post to Discord
+        if: steps.msg.outputs.send == 'true'
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          HEADING: ${{ steps.msg.outputs.heading }}
+          COLOR: ${{ steps.msg.outputs.color }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          ROLE="<@&1578612232131055789>"
+          DESC="**PR:** #${NUMBER}
+          **Title:** ${TITLE}
+          **Author:** ${AUTHOR}
+          **From:** ${HEAD}
+          **Into:** ${BASE}
+
+          [View Pull Request](${URL})
+          [Review Code Changes](${URL}/files)"
+          payload=$(jq -n \
+            --arg content "$ROLE" \
+            --arg title "$HEADING" \
+            --argjson color "$COLOR" \
+            --arg desc "$DESC" \
+            --arg footer "Smart Bookstore | GitHub" \
+            '{
+              content: $content,
+              allowed_mentions: {parse: ["roles"]},
+              embeds: [{
+                title: $title,
+                description: $desc,
+                color: $color,
+                footer: {text: $footer}
+              }]
+            }')
+          curl -sf -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"

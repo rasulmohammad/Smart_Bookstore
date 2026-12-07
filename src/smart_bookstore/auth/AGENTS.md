@@ -1,0 +1,323 @@
+# S1: Biometric Auth & User Management (Rasul)
+
+Owner: Rasul. Folder: `src/smart_bookstore/auth`. See the repo root `AGENTS.md` for the
+shared rules and the cross-subsystem calls. Use these exact class and method names.
+
+## Classes and methods
+
+| Class | Methods |
+|---|---|
+| BiometricAuth | `login(face_image, voice_clip)`, `enroll_user(user_id, samples)`, `create_session(user)` |
+| FaceRecognizer | `detect_face(image)`, `identify_face(face)`, `train_model(samples)` |
+| VoiceClassifier | `extract_features(audio)`, `identify_speaker(audio)`, `train_model(samples)` |
+| AccountManager | `check_status(user_id)`, `suspend_user(user_id, reason)`, `reinstate_user(user_id)`, `add_warning(user_id)`, `demote_user(user_id)` |
+| TierPolicy | `check_upgrade(user_id)`, `promote_to_vip(user_id)` |
+
+## What S1 gives other subsystems
+
+If you call an S1 method, this is what it does and returns.
+
+| Method | Returns | What it does |
+|---|---|---|
+| `AccountManager.check_status(user_id)` | `"Active"`, `"Suspended"`, or None | Reads the account status |
+| `AccountManager.suspend_user(user_id, reason)` | bool | Sets status to Suspended and creates a Suspension record. If already suspended, adds the reason to the open record. Ends the user's session. |
+| `AccountManager.reinstate_user(user_id)` | bool | SU only. Works only if the balance is **above $0**. Sets status to Active and resets warnings to 0. |
+| `AccountManager.add_warning(user_id)` | bool | Adds 1 warning. A **VC is demoted** to RC. An **RC with more than 2 warnings is suspended**. S4 does not need to suspend or demote anyone itself. |
+| `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
+| `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
+
+## Data tables (Section 3.2)
+
+**User**, **Biometric Profile** (user_id, face_label, voice_label, face_sample_dir,
+voice_sample_dir, enrolled_at), and **Suspension** (suspension_id, user_id, reason,
+suspended_at, reinstated_at, reinstated_by).
+
+## Section 4.1 pseudo-code
+
+Full text as it goes in the report. Use it as an example of the Section 4 format (see
+`docs/REPORT-STYLE.md`) and as the exact behavior of the S1 methods you call.
+
+```
+BiometricAuth
+
+login(face_image, voice_clip)
+Input: face_image (image or None), voice_clip (audio or None)
+Output: session object if login succeeds, otherwise an error message (string)
+Function: logs a user in with face and voice, then checks that the account is active.
+Pseudo-code:
+if face_image is None and voice_clip is None:
+    return "No camera or microphone found";
+face_id = None;
+voice_id = None;
+if face_image is not None:
+    face = FaceRecognizer.detect_face(face_image);
+    if face is None:
+        return "Biometric Verification Failed";
+    face_id = FaceRecognizer.identify_face(face);
+    if face_id is None:
+        return "Biometric Verification Failed";
+if voice_clip is not None:
+    voice_id = VoiceClassifier.identify_speaker(voice_clip);
+    if voice_id is None:
+        return "Biometric Verification Failed";
+if face_id is not None and voice_id is not None and face_id != voice_id:
+    return "Identity mismatch, please try again";
+user_id = face_id if face_id is not None else voice_id;
+if AccountManager.check_status(user_id) == "Suspended":
+    return suspension notice with the reason;
+Connect to database;
+user = get user with user_id;
+Close connection;
+return create_session(user);
+
+enroll_user(user_id, samples)
+Input: user_id (int), samples (list of face images and list of voice clips)
+Output: boolean, true if enrollment succeeds
+Function: saves a new customer's face and voice samples and retrains both models.
+Pseudo-code:
+if samples.faces is empty or samples.voices is empty:
+    return false;
+Connect to database;
+if user_id not in User records:
+    Close connection;
+    return false;
+save samples.faces to folder face_samples/user_id;
+save samples.voices to folder voice_samples/user_id;
+create Biometric Profile record (user_id, face_label = user_id, voice_label = user_id,
+    face_sample_dir, voice_sample_dir, enrolled_at = now);
+Close connection;
+all_faces = face samples of every enrolled user;
+all_voices = voice samples of every enrolled user;
+if not FaceRecognizer.train_model(all_faces):
+    return false;
+if not VoiceClassifier.train_model(all_voices):
+    return false;
+return true;
+
+create_session(user)
+Input: user (entity)
+Output: session object
+Function: starts a session and opens the dashboard for the user's role.
+Pseudo-code:
+session = new session with user_id = user.user_id, role = user.role, login_time = now;
+show dashboard for user.role (RC, VC, or SU);
+return session;
+
+
+FaceRecognizer
+
+detect_face(image)
+Input: image (webcam frame)
+Output: cropped face image, or None if no face is found
+Function: finds the face in a webcam frame with YOLOv8.
+Pseudo-code:
+boxes = YOLOv8 face detector finds faces in image;
+if boxes is empty:
+    return None;
+best = box in boxes with the highest confidence;
+if best.confidence < DETECT_THRESHOLD:
+    return None;
+return image cropped to best;
+
+identify_face(face)
+Input: face (cropped face image)
+Output: user_id (int), or None if no enrolled user matches
+Function: matches a face to an enrolled user.
+Pseudo-code:
+load trained face model from local file;
+scores = model predicts a score for each enrolled user;
+best = user_id with the highest score;
+if scores[best] < FACE_MATCH_THRESHOLD:
+    return None;
+return best;
+
+train_model(samples)
+Input: samples (list of (user_id, face image) pairs)
+Output: boolean, true if training succeeds
+Function: trains the face model on the enrollment samples.
+Pseudo-code:
+faces = empty list;
+for (user_id, image) in samples:
+    face = detect_face(image);
+    if face is not None:
+        faces.append((face, user_id));
+if faces is empty:
+    return false;
+train YOLOv8 classification model on faces, with user_id as the label;
+save model to local file;
+return true;
+
+
+VoiceClassifier
+
+extract_features(audio)
+Input: audio (voice clip)
+Output: feature vector (list of float)
+Function: turns a voice clip into MFCC features with librosa.
+Pseudo-code:
+signal = load audio with librosa at a fixed sample rate;
+signal = remove silence at the start and end of signal;
+mfcc = librosa MFCC values of signal for each frame;
+return average of mfcc over all frames;
+
+identify_speaker(audio)
+Input: audio (voice clip)
+Output: user_id (int), or None if no enrolled user matches
+Function: predicts which enrolled user is speaking.
+Pseudo-code:
+features = extract_features(audio);
+load trained PyTorch classifier from local file;
+probs = classifier predicts a probability for each enrolled user from features;
+best = user_id with the highest probability;
+if probs[best] < VOICE_MATCH_THRESHOLD:
+    return None;
+return best;
+
+train_model(samples)
+Input: samples (list of (user_id, voice clip) pairs)
+Output: boolean, true if training succeeds
+Function: trains the voice classifier on the enrollment samples.
+Pseudo-code:
+X = empty list;
+y = empty list;
+for (user_id, clip) in samples:
+    X.append(extract_features(clip));
+    y.append(user_id);
+if X is empty:
+    return false;
+for epoch in 1 to EPOCHS:
+    train classifier on X with labels y;
+save classifier to local file;
+return true;
+
+
+AccountManager
+
+check_status(user_id)
+Input: user_id (int)
+Output: string, "Active" or "Suspended", or None if the user does not exist
+Function: tells other classes if an account is in good standing.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+Close connection;
+if user is None:
+    return None;
+return user.status;
+
+suspend_user(user_id, reason)
+Input: user_id (int), reason (string)
+Output: boolean, true if the account is suspended
+Function: suspends an account and records the reason.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+if user is None:
+    Close connection;
+    return false;
+if user.status == "Suspended":
+    add reason to the user's open Suspension record;
+else:
+    user.status = "Suspended";
+    create Suspension record (next suspension_id, user_id, reason,
+        suspended_at = now, reinstated_at = None, reinstated_by = None);
+save user;
+Close connection;
+end the user's session if the user is logged in;
+return true;
+
+reinstate_user(user_id)
+Input: user_id (int)
+Output: boolean, true if the account is reinstated
+Function: lets the SU restore a suspended account with a positive balance.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+if user is None or user.status != "Suspended":
+    Close connection;
+    return false;
+if user.balance <= 0:
+    Close connection;
+    return false;
+user.status = "Active";
+user.warnings = 0;
+suspension = user's open Suspension record;
+suspension.reinstated_at = now;
+suspension.reinstated_by = user_id of the logged-in SU;
+save user and suspension;
+Close connection;
+return true;
+
+add_warning(user_id)
+Input: user_id (int)
+Output: boolean, true if the warning is recorded
+Function: adds a warning, then demotes a VC or suspends an RC with more than 2 warnings.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+if user is None:
+    Close connection;
+    return false;
+user.warnings += 1;
+save user;
+Close connection;
+if user.role == "VC":
+    demote_user(user_id);
+else if user.role == "RC" and user.warnings > 2:
+    suspend_user(user_id, "More than 2 warnings");
+return true;
+
+demote_user(user_id)
+Input: user_id (int)
+Output: boolean, true if the user is demoted
+Function: changes a VC back to RC and blocks automatic re-promotion.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+if user is None or user.role != "VC":
+    Close connection;
+    return false;
+user.role = "RC";
+user.demoted = true;
+save user;
+Close connection;
+return true;
+
+
+TierPolicy
+
+check_upgrade(user_id)
+Input: user_id (int)
+Output: boolean, true if the user is promoted to VC
+Function: checks the VIP rule after each purchase.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+Close connection;
+if user is None or user.role != "RC" or user.demoted == true:
+    return false;
+orders = OrderHistory.get_orders(user_id);
+count = length of orders;
+total = 0;
+for order in orders:
+    total += order.amount;
+if count > 3 or total > 200:
+    return promote_to_vip(user_id);
+return false;
+
+promote_to_vip(user_id)
+Input: user_id (int)
+Output: boolean, true if the role is changed
+Function: changes an RC to VC and tells the user.
+Pseudo-code:
+Connect to database;
+user = get user with user_id;
+if user is None:
+    Close connection;
+    return false;
+user.role = "VC";
+save user;
+Close connection;
+show upgrade notification on the user's dashboard;
+return true;
+```

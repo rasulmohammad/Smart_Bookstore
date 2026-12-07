@@ -1,0 +1,44 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-11  Banned Word List Management
+
+actor "SU" as SU
+participant "SU Admin Console" as GUI #607D8B
+participant "TabooWordManager\n(S4)" as TW #8E24AA
+database "taboo_words.json" as DB
+
+SU -> GUI : open taboo word list
+GUI -> TW : get_taboo_words()
+TW -> DB : read list
+DB --> TW : words
+alt list empty
+  TW --> GUI : none yet
+  GUI --> SU : "No taboo words yet"
+else list has words
+  TW --> GUI : current words
+  GUI --> SU : show list
+end
+alt add
+  SU -> GUI : enter a word
+  GUI -> TW : add_word(word)
+else remove
+  SU -> GUI : pick a word
+  GUI -> TW : remove_word(word)
+end
+TW -> DB : save list
+note over TW : one SU edits the list at a time
+@enduml
