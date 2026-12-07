@@ -98,7 +98,7 @@ class TransactionController:
     ):
         self._store = JsonStore(data_dir if data_dir is not None else _DATA_DIR)
         self._ledger = Ledger(self._store)
-        self._deposits = DepositService(self._store, self._ledger)
+        self._deposits = DepositService(self._ledger)
         self._report = FinanceReport(self._ledger)
         # TODO: pass S1's AccountManager and TierPolicy from AppApi once they exist.
         unwired = _UnwiredAccounts(self._store)
@@ -118,7 +118,7 @@ class TransactionController:
             return _fail("User not found.")
         return {
             "ok": True,
-            "balance_cents": user["balance_cents"],
+            "balance": user["balance"],
             "role": user["role"],
             "status": user["status"],
         }
@@ -136,7 +136,7 @@ class TransactionController:
         if amount is None or not self._deposits.deposit(user, amount):
             return _fail("Enter a deposit amount greater than zero.")
 
-        return {"ok": True, "balance_cents": user["balance_cents"], "status": user["status"]}
+        return {"ok": True, "balance": user["balance"], "status": user["status"]}
 
     @_safe
     def purchase(self, user_id: int | str, book_id: int | str) -> Result:
@@ -163,7 +163,7 @@ class TransactionController:
             "price_paid_cents": result["price_paid_cents"],
             "fine_cents": result["fine_cents"],
             "suspended": result["suspended"],
-            "balance_cents": user["balance_cents"],
+            "balance": user["balance"],
             "role": user["role"],
         }
 

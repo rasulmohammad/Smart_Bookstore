@@ -1,7 +1,7 @@
 """Record of every purchase, deposit and fine (design 1.5, file: ledger.json)."""
 
 from datetime import UTC, date, datetime
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from smart_bookstore.storage import JsonStore
 
@@ -10,9 +10,12 @@ DEPOSIT = "deposit"
 FINE = "fine"
 ENTRY_TYPES = (PURCHASE, DEPOSIT, FINE)
 
+UserRecord = dict[str, Any]
+
 
 class LedgerEntry(TypedDict):
     """A record in ledger.json. `amount_cents` is the change to the balance."""
+
     entry_id: int
     user_id: int
     order_id: int | None
@@ -20,17 +23,21 @@ class LedgerEntry(TypedDict):
     amount_cents: int
     created_at: str
 
+
 class Ledger:
     """Append-only list of balance changes."""
 
     def __init__(self, store: JsonStore) -> None:
         self._store = store
 
-    def record_entry(self, user_id: int, type: str, amount: int, order_id: int | None = None) -> LedgerEntry:
+    def record_entry(
+        self, user_id: int, type: str, amount: int, order_id: int | None = None
+    ) -> LedgerEntry:
         """Add an entry. `amount` is a positive number of cents.
-        The sign is applied here: purchases and fines are stored as negative amounts,
-        deposits as positive (design section 3.4)."""
 
+        The sign is applied here: purchases and fines are stored as negative amounts,
+        deposits as positive (design section 3.4).
+        """
         if type not in ENTRY_TYPES:
             raise ValueError(f"type must be one of {ENTRY_TYPES}, got {type!r}")
         if amount <= 0:
@@ -48,6 +55,19 @@ class Ledger:
         entries.append(entry)
         self._store.write("ledger", entries)
         return entry
+
+    def save_balance(self, user: UserRecord) -> None:
+        """Copy `user["balance"]` into the matching record in users.json.
+
+        `balance` is the only users.json field S3 changes. The rest of the file belongs to S1.
+        """
+        users: list[UserRecord] = self._store.read("users", default=[])
+        for record in users:
+            if record["user_id"] == user["user_id"]:
+                record["balance"] = user["balance"]
+                self._store.write("users", users)
+                return
+        raise ValueError(f"No user with user_id {user['user_id']}.")
 
     def get_entries(self, period: str | None = None) -> list[LedgerEntry]:
         """Return entries in a period, oldest first.

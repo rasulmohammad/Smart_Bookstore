@@ -5,9 +5,8 @@ from typing import Protocol, TypedDict
 
 from smart_bookstore.catalog import Book
 from smart_bookstore.storage import JsonStore
-from smart_bookstore.transactions.ledger import FINE, PURCHASE, Ledger
+from smart_bookstore.transactions.ledger import FINE, PURCHASE, Ledger, UserRecord
 from smart_bookstore.transactions.order_history import Order, OrderHistory
-from smart_bookstore.transactions.user_records import UserRecord, save_balance
 
 FINE_CENTS = 100  # the $1 overdraft penalty
 
@@ -71,11 +70,11 @@ class TransactionService:
         return price
 
     def apply_overdraft_fine(self, user: UserRecord, order_id: int | None = None) -> None:
-        """Take the $1 fine off `user["balance_cents"]` and log it.
+        """Take the $1 fine off `user["balance"]` and log it.
 
         This changes the `user` dict and the Ledger only. The caller saves the balance.
         """
-        user["balance_cents"] -= FINE_CENTS
+        user["balance"] -= FINE_CENTS
         self._ledger.record_entry(user["user_id"], FINE, FINE_CENTS, order_id)
 
     def _complete_purchase(self, user: UserRecord, book: Book) -> PurchaseResult:
@@ -85,9 +84,9 @@ class TransactionService:
             return _rejected("This book is out of stock.")
 
         price = self.apply_discount(user, book["price_cents"])
-        overdraft = user["balance_cents"] < price
+        overdraft = user["balance"] < price
 
-        user["balance_cents"] -= price
+        user["balance"] -= price
         order = self._orders.add_order(
             {"user_id": user["user_id"], "book_id": book["book_id"], "price_paid_cents": price}
         )
@@ -95,7 +94,7 @@ class TransactionService:
         if overdraft:
             self.apply_overdraft_fine(user, order["order_id"])
 
-        save_balance(self._store, user)
+        self._ledger.save_balance(user)
         self._decrement_stock(book)
 
         if self._tier_policy.check_upgrade(user["user_id"]):
