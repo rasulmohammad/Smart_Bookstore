@@ -164,7 +164,6 @@ class TransactionController:
             "fine_cents": result["fine_cents"],
             "suspended": result["suspended"],
             "balance": user["balance"],
-            "role": user["role"],
         }
 
     @_safe

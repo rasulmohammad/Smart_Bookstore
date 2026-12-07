@@ -12,13 +12,20 @@ FINE_CENTS = 100  # the $1 overdraft penalty
 
 
 class AccountManagerLike(Protocol):
-    """The one S1 AccountManager method this class calls."""
+    """The one S1 AccountManager method this class calls.
+
+    `suspend_user` saves the new status to users.json itself.
+    """
 
     def suspend_user(self, user_id: int, reason: str) -> bool: ...
 
 
 class TierPolicyLike(Protocol):
-    """The one S1 TierPolicy method this class calls."""
+    """The one S1 TierPolicy method this class calls.
+
+    `check_upgrade` saves a promotion to users.json itself (design 4.1, `promote_to_vip`) and
+    returns True only if the user was promoted. This class never writes `role`.
+    """
 
     def check_upgrade(self, user_id: int) -> bool: ...
 
@@ -55,8 +62,14 @@ class TransactionService:
     def purchase_book(self, user: UserRecord, book: Book) -> PurchaseResult:
         """Buy one copy of `book` for `user`.
 
-        If the price is more than the balance, the purchase still completes, the balance goes
-        negative, a $1 fine is charged and the account is suspended (UC-07, UC-02).
+        The book's price and stock are read from books.json, which is the source of truth,
+        so a stale `book` dict cannot change what is charged. If the price is more than the
+        balance, the purchase still completes, the balance goes negative, a $1 fine is
+        charged and the account is suspended (UC-07, UC-02).
+
+        Only `user["balance"]` is changed in the `user` dict. Promotion and suspension are done
+        by S1 and saved to users.json, so `user["role"]` and `user["status"]` can be out of date
+        afterwards.
         """
         with self._lock:
             result = self._complete_purchase(user, book)
@@ -80,28 +93,38 @@ class TransactionService:
     def _complete_purchase(self, user: UserRecord, book: Book) -> PurchaseResult:
         if user["status"] != "Active":
             return _rejected("Your account is suspended.")
-        if book.get("is_active", True) is False or book["stock"] <= 0:
+
+        # Read books.json once. The same list is written back after the sale, so the copy we
+        # check and the copy we change can never differ.
+        books: list[Book] = self._store.read("books", default=[])
+        stored = next((b for b in books if b["book_id"] == book["book_id"]), None)
+        if stored is None:
+            return _rejected("Book not found.")
+        if stored.get("is_active", True) is False or stored["stock"] <= 0:
             return _rejected("This book is out of stock.")
 
-        price = self.apply_discount(user, book["price_cents"])
+        price = self.apply_discount(user, stored["price_cents"])
         overdraft = user["balance"] < price
 
         user["balance"] -= price
         order = self._orders.add_order(
-            {"user_id": user["user_id"], "book_id": book["book_id"], "price_paid_cents": price}
+            {"user_id": user["user_id"], "book_id": stored["book_id"], "price_paid_cents": price}
         )
         self._ledger.record_entry(user["user_id"], PURCHASE, price, order["order_id"])
         if overdraft:
             self.apply_overdraft_fine(user, order["order_id"])
 
         self._ledger.save_balance(user)
-        self._decrement_stock(book)
+        stored["stock"] -= 1
+        self._store.write("books", books)
+        book["stock"] = stored["stock"]
 
-        if self._tier_policy.check_upgrade(user["user_id"]):
-            user["role"] = "VC"
+        # `role` and `status` belong to S1: ask S1 to change them and never touch them here.
+        # The balance is saved above first, so S1's read-modify-write keeps the new balance.
+        # After this, re-read users.json if you need the current role or status.
+        self._tier_policy.check_upgrade(user["user_id"])
         if overdraft:
             self._account_manager.suspend_user(user["user_id"], "negative balance")
-            user["status"] = "Suspended"
 
         return {
             "ok": True,
@@ -111,15 +134,6 @@ class TransactionService:
             "fine_cents": FINE_CENTS if overdraft else 0,
             "suspended": overdraft,
         }
-
-    def _decrement_stock(self, book: Book) -> None:
-        books: list[Book] = self._store.read("books", default=[])
-        for record in books:
-            if record["book_id"] == book["book_id"]:
-                record["stock"] -= 1
-                self._store.write("books", books)
-                break
-        book["stock"] -= 1
 
 
 def _rejected(message: str) -> PurchaseResult:
