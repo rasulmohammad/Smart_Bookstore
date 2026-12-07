@@ -1,0 +1,41 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-08  Account Deposit & Penalty Management
+
+actor "User (RC/VC)" as U
+participant "Balance View" as GUI #607D8B
+participant "DepositService\n(S3)" as DS #F9A825
+participant "Ledger\n(S3)" as LG #F9A825
+database "users.json /\nledger.json" as DB
+
+U -> GUI : open deposit screen
+U -> GUI : enter amount + payment method
+GUI -> DS : deposit(user, amount)
+DS -> DS : validate_amount(amount)
+alt amount <= 0
+  DS --> GUI : rejected, amount must be above 0
+else amount valid
+  DS -> DB : balance += amount
+  DS -> LG : record_entry(user_id, "deposit", amount)
+  DS -> DS : check if balance went from negative to positive
+  DS --> GUI : updated balance
+  GUI --> U : show new balance
+  opt was suspended and balance now > $0
+    GUI --> U : eligible for reinstatement by SU (UC-03)
+  end
+end
+@enduml

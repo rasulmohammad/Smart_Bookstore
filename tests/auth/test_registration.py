@@ -1,0 +1,85 @@
+import pytest
+
+from smart_bookstore.auth import (
+    BiometricAuth,
+    FaceRecognizer,
+    register_account,
+    username_exists,
+)
+from smart_bookstore.storage import JsonStore
+
+
+@pytest.fixture
+def store(tmp_path):
+    return JsonStore(tmp_path)
+
+
+def test_register_creates_rc_user_and_profile(store, tmp_path):
+    user = register_account(store, tmp_path, " Ada Lovelace ", [b"face-bytes"])
+
+    assert user["user_id"] == 1
+    assert user["name"] == "Ada Lovelace"
+    assert user["role"] == "RC"
+    assert user["status"] == "Active"
+    assert user == store.read("users")[0]
+
+    profile = store.read("biometric_profiles")[0]
+    assert profile["user_id"] == 1
+    assert profile["voice_label"] is None  # face-only slice
+    assert (tmp_path / "face_samples" / "1" / "0.png").read_bytes() == b"face-bytes"
+
+
+def test_register_assigns_incrementing_ids(store, tmp_path):
+    first = register_account(store, tmp_path, "First", [b"a"])
+    second = register_account(store, tmp_path, "Second", [b"b"])
+
+    assert [first["user_id"], second["user_id"]] == [1, 2]
+    assert len(store.read("users")) == 2
+
+
+def test_register_rejects_blank_name(store, tmp_path):
+    with pytest.raises(ValueError, match="name is required"):
+        register_account(store, tmp_path, "   ", [b"face"])
+
+
+def test_register_rejects_no_face(store, tmp_path):
+    with pytest.raises(ValueError, match="face image"):
+        register_account(store, tmp_path, "Grace", [])
+
+
+def test_register_rolls_back_user_when_enrollment_fails(store, tmp_path, monkeypatch):
+    monkeypatch.setattr(FaceRecognizer, "train_model", lambda self, samples: False)
+
+    with pytest.raises(RuntimeError, match="enrollment failed"):
+        register_account(store, tmp_path, "Alan", [b"face"])
+
+    assert store.read("users", default=[]) == []
+
+
+def test_register_rejects_duplicate_username(store, tmp_path):
+    register_account(store, tmp_path, "Ada", [b"face"])
+
+    with pytest.raises(ValueError, match="already has an account"):
+        register_account(store, tmp_path, "  ada  ", [b"face"])  # case/space-insensitive
+
+    assert len(store.read("users")) == 1
+
+
+def test_username_exists_is_case_insensitive(store, tmp_path):
+    assert username_exists(store, "Ada") is False
+    register_account(store, tmp_path, "Ada", [b"face"])
+    assert username_exists(store, "ADA") is True
+    assert username_exists(store, "") is False
+
+
+def test_enroll_user_requires_existing_user(store, tmp_path):
+    auth = BiometricAuth(store, tmp_path, FaceRecognizer())
+
+    assert auth.enroll_user(99, {"faces": [b"x"], "voices": []}) is False
+
+
+def test_enroll_user_rejects_no_faces(store, tmp_path):
+    store.write("users", [{"user_id": 1}])
+    auth = BiometricAuth(store, tmp_path, FaceRecognizer())
+
+    assert auth.enroll_user(1, {"faces": [], "voices": []}) is False

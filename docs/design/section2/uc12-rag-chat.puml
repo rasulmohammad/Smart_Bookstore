@@ -1,0 +1,52 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-12  RAG Interactive Chat Assistant
+
+actor "User (VS/RC/VC/SU)" as U
+participant "Chat View" as GUI #607D8B
+participant "RagAssistant\n(S5)" as RA #00897B
+participant "AccessPolicy\n(S5)" as AP #00897B
+participant "VectorIndex\n(S5)" as VI #00897B
+participant "OllamaClient\n(S5)" as OC #00897B
+participant "FinanceReport\n(S3)" as FR #F9A825
+
+U -> GUI : ask a question
+GUI -> RA : handle_query(user, text)
+RA -> AP : is_allowed(role, topic)
+alt financial question and role is not SU
+  AP --> RA : denied
+  RA --> GUI : "Access Denied: Financial reports\nreserved for Administrator"
+else financial question and role is SU
+  RA -> FR : build_summary(period)
+  FR --> RA : totals
+  RA -> OC : generate(answer from totals)
+  RA --> GUI : answer
+else normal question
+  RA -> VI : search(query, k)\n(only passages the role may see)
+  VI -> OC : embed(text)
+  VI --> RA : passages + scores
+  alt best score meets threshold
+    RA -> OC : generate(answer from passages)
+    RA --> GUI : answer labelled "answered via RAG"
+  else no local match
+    RA -> OC : generate(answer from model alone)
+    RA --> GUI : answer labelled "answered via LLM"
+  end
+end
+GUI --> U : show answer
+note over RA, OC : if Ollama is offline, answer from local\nexact-match rules and say the assistant is offline
+@enduml

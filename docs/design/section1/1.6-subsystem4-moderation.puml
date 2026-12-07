@@ -1,96 +1,103 @@
 @startuml
-allowmixing
-skinparam dpi 130
+skinparam dpi 140
 skinparam shadowing false
 skinparam classAttributeIconSize 0
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam packageStyle rectangle
-skinparam ArrowColor #444444
+skinparam nodesep 50
+skinparam ranksep 65
+skinparam ArrowColor #2F4F8F
+skinparam ArrowFontColor #2F4F8F
+skinparam ArrowFontStyle italic
+skinparam ArrowFontSize 11
 skinparam class {
-  BorderColor #555555
-  BackgroundColor #FFFFFF
+  BorderColor #2F4F8F
+  StereotypeFontColor #FFFFFF
 }
+skinparam class<<entity>> {
+  BorderColor #A0522D
+  BackgroundColor #FDE9D9
+  HeaderBackgroundColor #B85C1E
+}
+skinparam class<<subsystem>> {
+  BorderColor #757575
+  BackgroundColor #F5F5F5
+  HeaderBackgroundColor #9E9E9E
+}
+skinparam class<<S1>> {
+  BackgroundColor #E3F2FD
+  HeaderBackgroundColor #1E88E5
+}
+skinparam class<<S2>> {
+  BackgroundColor #E8F5E9
+  HeaderBackgroundColor #43A047
+}
+skinparam class<<S3>> {
+  BackgroundColor #FFF8E1
+  HeaderBackgroundColor #F9A825
+}
+skinparam class<<S4>> {
+  BackgroundColor #F3E5F5
+  HeaderBackgroundColor #8E24AA
+}
+skinparam class<<S5>> {
+  BackgroundColor #E0F2F1
+  HeaderBackgroundColor #00897B
+}
+hide circle
 hide empty members
-
-title 1.6  Subsystem 4: Content Moderation & Community Reviews (Bryant)
-
-package "View (GUI)" #F3E5F5 {
-  class ReviewView <<view>> {
-    +openForm(book)
-    +submit(stars, text)
-    +showOutcome(message)
-  }
-  class TabooWordView <<SU view>> {
-    +listWords()
-    +addWord(word)
-    +removeWord(word)
-  }
+hide <<S1>> stereotype
+hide <<S2>> stereotype
+hide <<S3>> stereotype
+hide <<S4>> stereotype
+hide <<S5>> stereotype
+class ReviewService <<S4>> {
+  + submit_review(user, book, stars, text)
+  + get_reviews(book_id)
+  + weighted_average(book_id)
 }
-
-package "Controller" #E1BEE7 {
-  class ReviewService <<controller>> {
-    +submitReview(user, book, stars, text)
-    +reviewsFor(bookId): Review[]
-    +weightedAverage(bookId): float
-  }
-  class ModerationFilter <<controller>> {
-    +scan(text): maskedText, tabooCount
-  }
-  class ConductEnforcer <<controller>> {
-    +onBlocked(user)
-  }
-  class TabooWordManager <<controller>> {
-    +add(word)
-    +remove(word)
-    +list(): word[]
-  }
-  class OrderListPolicy <<controller>> {
-    +evaluate(bookId)
-  }
+class ModerationFilter <<S4>> {
+  + scan_text(text)
+  + count_taboo(text)
+  + mask_words(text)
 }
-
-package "Model / Data" #F5F5F5 {
-  class Review <<entity>> {
-    reviewId
-    userId
-    bookId
-    stars: 1..5
-    text
-    isPurchaser
-    weight
-    status: Published | Blocked
-  }
-  class ReviewRepository <<repository>> {
-    +add(review)
-    +byBook(bookId): Review[]
-  }
-  database "reviews.json" as RJ
-  database "taboo_words.json" as TJ
-  database "order_lists.json\n(to-order / no-order)" as OL
+class TabooWordManager <<S4>> {
+  + get_taboo_words()
+  + add_word(word)
+  + remove_word(word)
 }
-
-package "From other subsystems" #EEEEEE {
-  class AccountManager <<S1>>
-  class BookRepository <<S2>>
-  class OrderRepository <<S3>>
-  class InventoryManager <<S5>>
+class ConductEnforcer <<S4>> {
+  + on_blocked(user)
 }
-
-ReviewView --> ReviewService : submitReview()
-TabooWordView --> TabooWordManager
-ReviewService --> ModerationFilter : scan text
-ReviewService --> ConductEnforcer : if blocked
-ReviewService --> ReviewRepository
-ReviewService --> OrderListPolicy : after each rating
-ReviewService ..> OrderRepository : hasPurchased() sets weight
-ReviewService ..> BookRepository : update avgRating
-ModerationFilter --> TabooWordManager : current list
-TabooWordManager --> TJ
-ConductEnforcer ..> AccountManager : addWarning / suspend / demote
-OrderListPolicy --> ReviewRepository
-OrderListPolicy --> OL
-InventoryManager ..> OL : read lists
-ReviewRepository ..> Review
-ReviewRepository --> RJ
+class OrderListPolicy <<S4>> {
+  + evaluate_book(book_id)
+  + get_to_order()
+  + get_no_order()
+}
+class AccountManager <<subsystem>> {
+  + add_warning(user_id)
+}
+class OrderHistory <<subsystem>> {
+  + has_purchased(user_id, book_id)
+}
+class InventoryManager <<subsystem>> {
+  + auto_prune(n)
+}
+class Book <<entity>> {
+  - book_id
+  - title
+  - author
+  - category
+  - price
+  - stock
+  - avg_rating
+}
+ReviewService --> ModerationFilter : uses
+ReviewService --> ConductEnforcer : triggers
+ReviewService --> OrderListPolicy : triggers
+ReviewService ..> OrderHistory : calls
+ReviewService --> Book : updates
+ModerationFilter --> TabooWordManager : reads
+ConductEnforcer ..> AccountManager : calls
+InventoryManager ..> OrderListPolicy : reads
 @enduml

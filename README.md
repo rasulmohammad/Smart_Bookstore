@@ -33,7 +33,7 @@ Without uv: `python -m venv .venv && source .venv/bin/activate && pip install -e
 | `docs/design/` | Design diagrams and report notes | |
 
 Each subsystem talks to another only through that subsystem's controller or
-repository (see `docs/design/section1/1.1-overall-architecture.png`).
+repository. See `AGENTS.md` for the class and method contract.
 
 ## Before you start coding
 

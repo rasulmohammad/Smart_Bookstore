@@ -1,0 +1,42 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-03  Manage Suspended Users & Unblock Account
+
+actor "SU" as SU
+participant "SU Admin Console" as GUI #607D8B
+participant "AccountManager\n(S1)" as AM #1E88E5
+database "users.json\n(User, Suspension)" as U
+
+SU -> GUI : open "Suspended Accounts" panel
+GUI -> U : read suspended users
+U --> GUI : list (balance, warnings, reason)
+alt no suspended accounts
+  GUI --> SU : "No suspended accounts."
+else accounts exist
+  SU -> GUI : select an account
+  GUI -> U : read balance
+  alt balance > $0
+    SU -> GUI : click "Reinstate Account"
+    GUI -> AM : reinstate_user(user_id)
+    AM -> U : status = Active, warnings = 0\nSuspension.reinstated_at = now, reinstated_by = SU
+    AM --> GUI : reinstated
+    GUI --> SU : account active, user can log in
+  else balance <= $0
+    GUI --> SU : button disabled\n"Cannot reinstate until a deposit\nbrings balance above $0"
+  end
+end
+@enduml

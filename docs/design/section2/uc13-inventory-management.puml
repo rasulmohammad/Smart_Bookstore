@@ -1,0 +1,59 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-13  Inventory Management & GUI Book Input / Removal
+
+actor "SU" as SU
+participant "Inventory Tab" as GUI #607D8B
+participant "InventoryManager\n(S5)" as IM #00897B
+participant "BrowseTracker\n(S2)" as BT #43A047
+participant "OrderListPolicy\n(S4)" as OL #8E24AA
+database "books.json" as DB
+
+SU -> GUI : open Inventory Management tab
+alt add a book
+  SU -> GUI : enter fields + click "Add Book"
+  GUI -> IM : add_book(fields)
+  IM -> IM : validate_fields(fields)\n(required present, price > 0)
+  alt invalid or price <= 0
+    IM --> GUI : validation error, nothing saved
+  else duplicate title + author
+    IM --> GUI : warn, offer to update stock instead
+  else valid
+    IM -> DB : write new record
+    IM --> GUI : added
+  end
+else remove a book
+  SU -> GUI : select a book + click "Delete"
+  GUI -> IM : remove_book(book_id)
+  IM -> DB : delete record
+else auto-prune
+  SU -> GUI : click "Auto-Prune Least-Accessed"
+  GUI -> IM : auto_prune(n)
+  IM -> BT : least_viewed(n)
+  IM -> OL : get_to_order()
+  IM -> IM : drop candidates on the to-order list
+  alt nothing qualifies
+    IM --> GUI : "No books meet the pruning criteria"
+  else candidates found
+    IM --> GUI : list for confirmation
+    SU -> GUI : confirm
+    IM -> DB : remove confirmed books
+  end
+end
+GUI --> SU : refresh catalog table
+note over IM, DB : a failed JSON write leaves the catalog unchanged and shows an error
+@enduml

@@ -1,88 +1,113 @@
 @startuml
-allowmixing
-skinparam dpi 130
+skinparam dpi 140
 skinparam shadowing false
 skinparam classAttributeIconSize 0
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam packageStyle rectangle
-skinparam ArrowColor #444444
+skinparam nodesep 50
+skinparam ranksep 65
+skinparam ArrowColor #2F4F8F
+skinparam ArrowFontColor #2F4F8F
+skinparam ArrowFontStyle italic
+skinparam ArrowFontSize 11
 skinparam class {
-  BorderColor #555555
-  BackgroundColor #FFFFFF
+  BorderColor #2F4F8F
+  StereotypeFontColor #FFFFFF
 }
+skinparam class<<entity>> {
+  BorderColor #A0522D
+  BackgroundColor #FDE9D9
+  HeaderBackgroundColor #B85C1E
+}
+skinparam class<<subsystem>> {
+  BorderColor #757575
+  BackgroundColor #F5F5F5
+  HeaderBackgroundColor #9E9E9E
+}
+skinparam class<<S1>> {
+  BackgroundColor #E3F2FD
+  HeaderBackgroundColor #1E88E5
+}
+skinparam class<<S2>> {
+  BackgroundColor #E8F5E9
+  HeaderBackgroundColor #43A047
+}
+skinparam class<<S3>> {
+  BackgroundColor #FFF8E1
+  HeaderBackgroundColor #F9A825
+}
+skinparam class<<S4>> {
+  BackgroundColor #F3E5F5
+  HeaderBackgroundColor #8E24AA
+}
+skinparam class<<S5>> {
+  BackgroundColor #E0F2F1
+  HeaderBackgroundColor #00897B
+}
+hide circle
 hide empty members
-
-title 1.7  Subsystem 5: RAG Intelligence & Inventory Administration (Rosina)
-
-package "View (GUI)" #E0F2F1 {
-  class ChatView <<view>> {
-    +sendQuery(text)
-    +showAnswer(text, source)
-  }
-  class InventoryView <<SU view>> {
-    +addBookForm()
-    +removeBook(bookId)
-    +autoPrune()
-  }
+hide <<S1>> stereotype
+hide <<S2>> stereotype
+hide <<S3>> stereotype
+hide <<S4>> stereotype
+hide <<S5>> stereotype
+left to right direction
+class RagAssistant <<S5>> {
+  + handle_query(user, text)
+  + is_local_question(text)
+  + label_source(answer)
 }
-
-package "Controller" #B2DFDB {
-  class RagAssistant <<controller>> {
-    +answer(session, query): Answer
-    -isLocalQuestion(query): bool
-  }
-  class AccessPolicy <<controller>> {
-    +allowed(role, topic): bool
-  }
-  class InventoryManager <<controller>> {
-    +addBook(fields)
-    +removeBook(bookId)
-    +autoPrune(n)
-    -validate(fields)
-  }
+class AccessPolicy <<S5>> {
+  + get_access_level(role)
+  + is_allowed(role, topic)
 }
-
-package "Local AI services" #E8EAF6 {
-  class VectorIndex <<embeddings>> {
-    +build(docs)
-    +search(query, k): hits, score
-  }
-  class OllamaClient <<Ollama>> {
-    +embed(text): vector
-    +generate(prompt): text
-  }
+class VectorIndex <<S5>> {
+  + build_index(docs)
+  + search(query, k)
 }
-
-package "Model / Data" #F5F5F5 {
-  class Answer <<entity>> {
-    text
-    source: RAG | LLM | DENIED
-  }
-  folder "rag_docs/\nstore + team info (.txt)" as RD
-  database "vector_index.json" as VI
+class OllamaClient <<S5>> {
+  + embed(text)
+  + generate(prompt)
 }
-
-package "From other subsystems" #EEEEEE {
-  class Session <<S1>>
-  class BookRepository <<S2>>
-  class BrowseTracker <<S2>>
-  class FinanceReport <<S3>>
-  class OrderListPolicy <<S4>>
+class InventoryManager <<S5>> {
+  + add_book(fields)
+  + remove_book(book_id)
+  + auto_prune(n)
+  + validate_fields(fields)
 }
-
-ChatView --> RagAssistant : answer()
-RagAssistant --> AccessPolicy : check role
-RagAssistant --> VectorIndex : similarity search
-RagAssistant --> OllamaClient : generate answer
-RagAssistant ..> Answer : returns
-RagAssistant ..> Session : role
-RagAssistant ..> FinanceReport : SU only
-VectorIndex --> OllamaClient : embed()
-VectorIndex --> RD : index docs
-VectorIndex --> VI
-InventoryView --> InventoryManager
-InventoryManager ..> BookRepository : add / remove
-InventoryManager ..> BrowseTracker : least-accessed books
-InventoryManager ..> OrderListPolicy : to-order / no-order lists
+class BrowseTracker <<subsystem>> {
+  + least_viewed(n)
+}
+class FinanceReport <<subsystem>> {
+  + build_summary(period)
+}
+class OrderListPolicy <<subsystem>> {
+  + get_to_order()
+}
+class User <<entity>> {
+  - user_id
+  - name
+  - role
+  - status
+  - balance
+  - warnings
+}
+class Book <<entity>> {
+  - book_id
+  - title
+  - author
+  - category
+  - price
+  - stock
+  - avg_rating
+}
+RagAssistant --> AccessPolicy : depends on
+AccessPolicy --> User : reads
+RagAssistant --> VectorIndex : calls
+RagAssistant --> OllamaClient : calls
+RagAssistant ..> FinanceReport : calls
+VectorIndex --> OllamaClient : uses
+InventoryManager --> Book : updates
+InventoryManager ..> BrowseTracker : uses
+InventoryManager ..> OrderListPolicy : reads
 @enduml
