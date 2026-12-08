@@ -10,6 +10,7 @@ The heavy models load lazily through a `backend`, so this module imports with no
 ML libraries installed and the tests inject a fake backend.
 """
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from smart_bookstore.storage import JsonStore
@@ -17,6 +18,20 @@ from smart_bookstore.storage import JsonStore
 # Cosine similarity above which two faces are treated as the same person.
 # Tune on real data; 0.6 is a reasonable start for facenet (vggface2).
 FACE_MATCH_THRESHOLD = 0.6
+
+
+@dataclass(frozen=True)
+class FaceMatch:
+    """A detailed match result for the auth log.
+
+    `user_id` is the matched user, or None when nothing clears the threshold.
+    `best_score` and `runner_up_score` are the top two cosine similarities, so
+    the auth log keeps the margin even on a rejection.
+    """
+
+    user_id: int | None
+    best_score: float
+    runner_up_score: float
 
 
 class FaceBackend(Protocol):
@@ -40,20 +55,31 @@ class FaceRecognizer:
 
     def identify_face(self, face: bytes) -> int | None:
         """Match a face crop to an enrolled user, or None if none is close enough."""
+        return self._match(face).user_id
+
+    def _match(self, face: bytes) -> FaceMatch:
+        """Identify a face and keep the scores and runner-up for the auth log.
+
+        `identify_face` is a thin wrapper over this; `login` uses the full
+        result so each decision record carries the scores and the margin.
+        """
         index = self._store.read("face_index", default=[])
         if not index:
-            return None
+            return FaceMatch(user_id=None, best_score=0.0, runner_up_score=0.0)
         vector = self._resolve_backend().embed(face)
         best_user: int | None = None
         best_score = 0.0
+        runner_up_score = 0.0
         for entry in index:
             score = _cosine(vector, entry["vector"])
             if score > best_score:
+                runner_up_score = best_score
                 best_score = score
                 best_user = entry["user_id"]
-        if best_user is None or best_score < FACE_MATCH_THRESHOLD:
-            return None
-        return best_user
+            elif score > runner_up_score:
+                runner_up_score = score
+        user_id = best_user if best_score >= FACE_MATCH_THRESHOLD else None
+        return FaceMatch(user_id=user_id, best_score=best_score, runner_up_score=runner_up_score)
 
     def train_model(self, samples: list[tuple[int, bytes]]) -> bool:
         """Build the embedding index for the given users (no network training).

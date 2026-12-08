@@ -21,12 +21,19 @@ class JsonStore:
         return self.data_dir / f"{name}.json"
 
     def read(self, name: str, default: Any = None) -> Any:
-        """Return the parsed contents of `<name>.json`, or `default` if it does not exist."""
+        """Return the parsed contents of `<name>.json`, or `default`.
+
+        A missing file and an empty file both mean "no data yet" and return
+        `default`. A non-empty but malformed file still raises, so real
+        corruption is not hidden.
+        """
         try:
-            with self._path(name).open(encoding="utf-8") as f:
-                return json.load(f)
+            text = self._path(name).read_text(encoding="utf-8")
         except FileNotFoundError:
             return default
+        if not text.strip():
+            return default
+        return json.loads(text)
 
     def write(self, name: str, data: Any) -> None:
         """Replace `<name>.json` with `data` in one atomic step."""
