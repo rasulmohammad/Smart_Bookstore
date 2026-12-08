@@ -41,18 +41,26 @@ from smart_bookstore.storage import JsonStore
 
 _DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 
+# A login/registration voice sample is a short, fixed-length clip. Resemblyzer
+# resamples internally, so 16 kHz mono is enough and keeps the clip small.
+VOICE_CLIP_SECONDS = 3
+VOICE_SAMPLE_RATE = 16000
+
 
 class AuthController:
-    """Auth subsystem logic: registration, face login, and the live session."""
+    """Auth subsystem logic: registration, face + voice login, and the live session."""
 
     def __init__(self) -> None:
         self._name: str | None = None
         self._face: bytes | None = None
+        self._voice: bytes | None = None
         self._camera: cv2.VideoCapture | None = None
         # cv2.VideoCapture is not thread-safe and pywebview runs each js_api call
         # on a worker thread. This lock serializes read vs release so a preview
         # read can never touch a camera another thread is releasing (SIGSEGV).
         self._camera_lock = threading.Lock()
+        # Serializes recording vs release for the microphone, mirroring the camera.
+        self._mic_lock = threading.Lock()
         # Guards session state and the single-flight flag below.
         self._state_lock = threading.Lock()
         self._session: Session | None = None
@@ -66,7 +74,9 @@ class AuthController:
         """Clear any pending registration (new sign-up started)."""
         self._name = None
         self._face = None
+        self._voice = None
         self._release_camera()
+        self._release_mic()
         return {"ok": True}
 
     def set_username(self, name: str) -> dict:
@@ -122,6 +132,21 @@ class AuthController:
         self._release_camera()
         return {"ok": True}
 
+    def capture_voice(self) -> dict:
+        """Record a voice sample for registration (held until completion).
+
+        Returns {ok: True, captured: bool}. When no microphone is available the
+        clip is None and `captured` is False, so registration can still finish
+        face-only (voice is optional at enrollment).
+        """
+        clip = self._record_clip()
+        self._voice = clip
+        return {"ok": True, "captured": clip is not None}
+
+    def close_mic(self) -> dict:
+        self._release_mic()
+        return {"ok": True}
+
     def complete_registration(self) -> dict:
         """Write the account and face sample. Face capture is required."""
         if not self._begin_busy():
@@ -131,13 +156,17 @@ class AuthController:
                 return {"ok": False, "error": "No username set"}
             if self._face is None:
                 return {"ok": False, "error": "Capture your face first"}
+            voice_clips = [self._voice] if self._voice is not None else None
             try:
                 store = JsonStore(_DATA_DIR)
-                user = register_account(store, _DATA_DIR, self._name, [self._face])
+                user = register_account(
+                    store, _DATA_DIR, self._name, [self._face], voice_clips=voice_clips
+                )
             except (ValueError, RuntimeError) as err:
                 return {"ok": False, "error": str(err)}
             self._name = None
             self._face = None
+            self._voice = None
             return {"ok": True, "user_id": user["user_id"]}
         finally:
             self._end_busy()
@@ -145,7 +174,11 @@ class AuthController:
     # --- login / session ---
 
     def login_from_camera(self) -> dict:
-        """Grab one frame, match it to an enrolled user, and open a session.
+        """Grab a frame and a voice clip, match them, and open a session.
+
+        Both biometrics are captured: a camera frame, then a short voice clip.
+        They must identify the same user when both are present; if the mic is
+        missing the clip is None and the face alone is used (UC-01).
 
         On success stores the session and returns {ok, user_id, role}. On failure
         returns {ok: False, error, kind}, where `kind` tells the frontend how to
@@ -176,7 +209,10 @@ class AuthController:
                     "error": "Could not read the camera frame. Please try again.",
                     "kind": "no_match",
                 }
-            result = self._authenticate(buffer.tobytes())
+            # Record a voice clip after the camera is freed (slow work, one
+            # device at a time). No mic -> None, and login proceeds face-only.
+            voice_clip = self._record_clip()
+            result = self._authenticate(buffer.tobytes(), voice_clip)
             if isinstance(result, str):
                 return _login_error(result)
             with self._state_lock:
@@ -184,6 +220,7 @@ class AuthController:
             return {"ok": True, "user_id": result.user_id, "role": result.role}
         finally:
             self._release_camera()
+            self._release_mic()
             self._end_busy()
 
     def whoami(self) -> dict:
@@ -222,16 +259,17 @@ class AuthController:
         return {"ok": True}
 
     def shutdown(self) -> None:
-        """Release the camera and drop the session. Hooked to the window close."""
+        """Release the devices and drop the session. Hooked to the window close."""
         self._release_camera()
+        self._release_mic()
         with self._state_lock:
             self._session = None
             self._busy = False
 
-    def _authenticate(self, image: bytes) -> Session | str:
+    def _authenticate(self, image: bytes, voice_clip: bytes | None = None) -> Session | str:
         store = JsonStore(_DATA_DIR)
         auth = BiometricAuth(store, _DATA_DIR, FaceRecognizer(store))
-        return auth.login(image)
+        return auth.login(image, voice_clip)
 
     # --- internals ---
 
@@ -258,6 +296,50 @@ class AuthController:
             if self._camera is not None:
                 self._camera.release()
                 self._camera = None
+
+    def _record_clip(self) -> bytes | None:
+        """Record a short voice clip and return it as WAV bytes (or None).
+
+        Returns None when the voice extra is not installed or no input device is
+        present, so login and registration degrade to face-only. Imports are
+        lazy (the base package has no audio stack); `rec` + `wait` finishes and
+        closes the stream, and callers also call `_release_mic` in `finally`,
+        mirroring the camera handling.
+        """
+        with self._mic_lock:
+            try:
+                import io
+
+                import sounddevice as sd
+                import soundfile as sf
+            except (ImportError, OSError):
+                # Voice extra not installed, or PortAudio failed to load.
+                return None
+            try:
+                devices = sd.query_devices()
+                if not any(d["max_input_channels"] > 0 for d in devices):
+                    return None
+                frames = int(VOICE_CLIP_SECONDS * VOICE_SAMPLE_RATE)
+                recording = sd.rec(
+                    frames, samplerate=VOICE_SAMPLE_RATE, channels=1, dtype="float32"
+                )
+                sd.wait()  # rec + wait completes and closes the stream
+                buffer = io.BytesIO()
+                sf.write(buffer, recording, VOICE_SAMPLE_RATE, format="WAV")
+                return buffer.getvalue()
+            except (sd.PortAudioError, OSError):
+                return None
+
+    def _release_mic(self) -> None:
+        with self._mic_lock:
+            try:
+                import sounddevice as sd
+            except (ImportError, OSError):
+                return
+            try:
+                sd.stop()
+            except sd.PortAudioError:
+                return
 
 
 def _login_error(message: str) -> dict:

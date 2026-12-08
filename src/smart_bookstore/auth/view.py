@@ -58,15 +58,14 @@ REGISTRATION_HTML = """
 
   <div id="screen-login" class="hidden">
     <h1>Login</h1>
-    <button id="btn-face-login" onclick="openLoginCamera()">Sign in with face</button>
-    <button disabled title="Voice sign-in is not available yet">Sign in with audio (coming soon)</button>
+    <button id="btn-signin-start" onclick="openLoginCamera()">Sign in (face and voice)</button>
     <button onclick="showUsername()">Register account</button>
     <div id="login-status" class="status"></div>
   </div>
 
   <div id="screen-login-camera" class="hidden">
     <h1>Sign in</h1>
-    <div class="status">Look directly into the camera, then sign in.</div>
+    <div class="status">Look at the camera, then sign in and speak when asked.</div>
     <img id="login-feed" class="feed" alt="camera feed">
     <button id="btn-signin" onclick="signIn()">Sign in</button>
     <button onclick="abandonLogin()">Cancel</button>
@@ -100,6 +99,9 @@ REGISTRATION_HTML = """
 
   <div id="screen-menu" class="hidden">
     <h1>Set up your login</h1>
+    <div class="status">Record your voice first (optional), then capture your face to finish.</div>
+    <div class="row"><span id="voice-state">Voice: not captured</span></div>
+    <button id="btn-voice" onclick="recordVoice()">Record voice (optional)</button>
     <div class="row"><span id="face-state">Face: not captured</span></div>
     <button onclick="openCamera()">Capture face</button>
     <button id="complete" onclick="show('screen-login')" disabled>Continue to login</button>
@@ -195,7 +197,7 @@ REGISTRATION_HTML = """
     el('btn-signin').disabled = true;   // block rapid double-clicks
     stopPreview();
     el('auth-msg').classList.remove('error');
-    el('auth-msg').textContent = 'Checking your face\\u2026';
+    el('auth-msg').textContent = 'Recording, please speak\\u2026';
     el('auth-actions').classList.add('hidden');
     el('auth-cancel').classList.remove('hidden');
     show('screen-authenticating');
@@ -236,6 +238,7 @@ REGISTRATION_HTML = """
     stopPreview();
     await callAuth('logout');
     await callAuth('close_camera');
+    await callAuth('close_mic');
     show('screen-login');
   }
 
@@ -255,6 +258,7 @@ REGISTRATION_HTML = """
     el('username-status').textContent = '';
     el('menu-status').textContent = '';
     setFaceState(false);
+    setVoiceState(false);
     show('screen-username');
     el('username').focus();
   }
@@ -272,6 +276,34 @@ REGISTRATION_HTML = """
     el('face-state').innerHTML =
       done ? 'Face: <span class="check">captured \\u2713</span>' : 'Face: not captured';
     el('complete').disabled = !done;
+  }
+
+  function setVoiceState(done) {
+    el('voice-state').innerHTML =
+      done ? 'Voice: <span class="check">captured \\u2713</span>' : 'Voice: not captured';
+  }
+
+  // Record a voice sample (optional). Recording runs Python-side for a few
+  // seconds; no mic just means the account stays face-only.
+  async function recordVoice() {
+    const btn = el('btn-voice');
+    const status = el('menu-status');
+    btn.disabled = true;
+    status.classList.remove('error');
+    status.textContent = 'Recording, please speak\\u2026';
+    const res = await callAuth('capture_voice');
+    btn.disabled = false;
+    if (res.ok && res.captured) {
+      setVoiceState(true);
+      status.textContent = 'Voice captured.';
+    } else if (res.ok) {
+      setVoiceState(false);
+      status.textContent = 'No microphone found. You can continue with face only.';
+    } else {
+      setVoiceState(false);
+      status.classList.add('error');
+      status.textContent = res.error || 'Could not record your voice.';
+    }
   }
 
   async function openCamera() {

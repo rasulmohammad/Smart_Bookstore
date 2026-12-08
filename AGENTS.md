@@ -154,7 +154,14 @@ pytest
 ```
 
 Run the app: **TODO.** The pywebview entry point is not built yet. When it exists it will be
-`uv run python -m smart_bookstore`. Update this line when you add it.
+`uv run python -m smart_bookstore`. Update this line when you add it. The standalone auth demo
+runs today: `uv run python -m smart_bookstore.auth.app`.
+
+Biometric login/registration needs the model and device extras:
+`uv sync --extra face --extra voice`. The `voice` extra also installs `sounddevice` for mic
+capture; on macOS its wheel bundles PortAudio, so no separate PortAudio install is needed
+(Linux may need `libportaudio2` from the system package manager). Without a camera or mic,
+login and registration degrade to whichever biometric is available (UC-01).
 
 Add a runtime dependency (for example `pywebview`) to `pyproject.toml` only when your
 subsystem needs it, then run `uv sync`.

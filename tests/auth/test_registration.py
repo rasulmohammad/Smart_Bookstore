@@ -29,6 +29,14 @@ def test_register_creates_rc_user_and_profile(store, tmp_path):
     assert (tmp_path / "face_samples" / "1" / "0.png").read_bytes() == b"face-bytes"
 
 
+def test_register_enrolls_voice_when_clips_given(store, tmp_path):
+    user = register_account(store, tmp_path, "Ada", [b"face-bytes"], voice_clips=[b"voice-bytes"])
+
+    profile = store.read("biometric_profiles")[0]
+    assert profile["voice_label"] == user["user_id"]  # voice indexed, not None
+    assert (tmp_path / "voice_samples" / "1" / "0.wav").read_bytes() == b"voice-bytes"
+
+
 def test_register_assigns_incrementing_ids(store, tmp_path):
     first = register_account(store, tmp_path, "First", [b"a"])
     second = register_account(store, tmp_path, "Second", [b"b"])

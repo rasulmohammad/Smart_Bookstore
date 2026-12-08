@@ -45,8 +45,11 @@ used (UC-01). Voice is **text-independent**: the user may say anything. The mode
 lazily behind a backend, so the package imports without the ML libraries; tests inject
 fakes. Real runs need the extras: `uv sync --extra face --extra voice`.
 
-Not yet wired: the GUI does not capture a voice clip yet, so in the running app login
-currently uses the face-only fallback until the mic-record step is added.
+Wired: the GUI captures a voice clip. `AuthController` records a short fixed-length clip
+(`VOICE_CLIP_SECONDS`) with `sounddevice`, writes it to WAV bytes with `soundfile`, and
+passes it to `login`/`enroll_user`. If no microphone (or the `voice` extra) is present the
+recorder returns None and login/registration fall back to face-only (UC-01). Recording needs
+`uv sync --extra voice`; on macOS the `sounddevice` wheel bundles PortAudio (no system install).
 
 ```
 BiometricAuth

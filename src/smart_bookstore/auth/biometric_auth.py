@@ -35,7 +35,7 @@ class Session:
 
 
 class BiometricAuth:
-    """Enroll and log in users by face. Voice is wired in a later worktree."""
+    """Enroll and log in users by face and voice (both captured by the GUI)."""
 
     def __init__(
         self,
@@ -102,8 +102,8 @@ class BiometricAuth:
 
         Returns False if there are no face samples or the user does not exist.
         Voice clips are indexed when supplied; the voice path is recorded only
-        then. (The GUI will capture voice once the mic-record step is added; until
-        then enrollment indexes whatever is supplied.)
+        then. The GUI captures voice when a mic is present; without one, the
+        account is enrolled face-only.
         """
         faces = samples.get("faces") or []
         voices = samples.get("voices") or []
