@@ -1,7 +1,13 @@
-#wait for the transactions package to be implement
-#from smart_bookstore.transactions import OrderHistory
 
-from . import REVIEW_FILE, conduct_enforcer, json_store, moderation_filter, order_list_policy
+from smart_bookstore.transactions.order_history import OrderHistory
+
+from . import (
+    REVIEW_FILE,
+    conduct_enforcer,
+    json_store,
+    moderation_filter,
+    order_list_policy,
+)
 
 
 class ReviewService:
@@ -10,13 +16,10 @@ class ReviewService:
         self.moderation_filter = moderation_filter.ModerationFilter()
         self.conduct_enforcer = conduct_enforcer.ConductEnforcer()
         self.order_list_policy = order_list_policy.OrderListPolicy()
-        # wait for the transactions package to be implement
-        #self.order_history = OrderHistory.OrderHistory()
+        self.order_history = OrderHistory(json_store)
 
     def submit_review(self, user, book, star, text):
-        #wait for the transactions package to be implement
-        #is_purchased = self.order_history.has_purchased(user, book)
-        is_purchased = True
+        is_purchased = self.order_history.has_purchased(user, book)
 
         taboo_count = self.moderation_filter.count_taboo(text)
 
@@ -26,10 +29,10 @@ class ReviewService:
         elif taboo_count > 0:
             text = self.moderation_filter.mask_words(text)
 
-        # decide next id of review
+        # Decide next ID of review
         next_review_id = max(
             (review["review_id"] for review in self.reviews),
-            default=0
+            default=0,
         ) + 1
 
         data = {
@@ -49,7 +52,6 @@ class ReviewService:
 
         return True
 
-    # get all the reviews under book id
     def get_reviews(self, book_id):
         res = []
 
@@ -59,7 +61,6 @@ class ReviewService:
 
         return res
 
-    # recalculate the average rate under book id
     def weighted_average(self, book_id):
         res = 0
         count = 0
