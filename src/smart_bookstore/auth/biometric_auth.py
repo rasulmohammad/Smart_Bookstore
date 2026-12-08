@@ -1,8 +1,10 @@
 """Biometric login and enrollment (design 1.3, class BiometricAuth).
 
-Implements face-only `enroll_user`, `login`, and `create_session`. Voice is not
-a feature yet (team decision); `login` keeps the `voice_clip` parameter from the
-design but ignores it, so sign-in works with a face alone.
+Implements `enroll_user`, `login`, and `create_session`. Login matches **face and
+voice**: when both a camera frame and a voice clip are given, both must identify
+the same user. If one device is missing (only a frame, or only a clip), the
+available method alone is used (UC-01). Face uses FaceRecognizer (MTCNN +
+facenet); voice uses VoiceClassifier (text-independent speaker embeddings).
 """
 
 from dataclasses import dataclass
@@ -12,6 +14,7 @@ from typing import TypedDict
 
 from smart_bookstore.auth.account_manager import AccountManager
 from smart_bookstore.auth.faces import FaceRecognizer
+from smart_bookstore.auth.voice import VoiceClassifier
 from smart_bookstore.storage import JsonStore
 
 
@@ -40,31 +43,43 @@ class BiometricAuth:
         data_dir: str | Path,
         faces: FaceRecognizer,
         accounts: AccountManager | None = None,
+        voices: VoiceClassifier | None = None,
     ) -> None:
         self._store = store
         self._data_dir = Path(data_dir)
         self._faces = faces
         self._accounts = accounts if accounts is not None else AccountManager(store)
+        self._voices = voices if voices is not None else VoiceClassifier(store)
 
     def login(self, face_image: bytes | None, voice_clip: bytes | None = None) -> Session | str:
-        """Log a user in by face and check the account is active.
+        """Log a user in by face and voice, then check the account is active.
 
-        Returns a Session on success, or an error message (string) otherwise.
-        Voice is not a feature yet, so `voice_clip` is accepted but ignored and a
-        face is required.
+        Both methods must agree when both are supplied; a single method is used
+        only when its device is the one available (UC-01). Returns a Session on
+        success, or an error message (string) otherwise.
         """
         if face_image is None and voice_clip is None:
             return "No camera or microphone found"
-        if face_image is None:
-            return "Biometric Verification Failed"
 
-        face = self._faces.detect_face(face_image)
-        if face is None:
-            return "Biometric Verification Failed"
-        user_id = self._faces.identify_face(face)
-        if user_id is None:
-            return "Biometric Verification Failed"
+        face_id = None
+        if face_image is not None:
+            face = self._faces.detect_face(face_image)
+            if face is None:
+                return "Biometric Verification Failed"
+            face_id = self._faces.identify_face(face)
+            if face_id is None:
+                return "Biometric Verification Failed"
 
+        voice_id = None
+        if voice_clip is not None:
+            voice_id = self._voices.identify_speaker(voice_clip)
+            if voice_id is None:
+                return "Biometric Verification Failed"
+
+        if face_id is not None and voice_id is not None and face_id != voice_id:
+            return "Identity mismatch, please try again"
+
+        user_id = face_id if face_id is not None else voice_id
         if self._accounts.check_status(user_id) == "Suspended":
             return self._suspension_notice(user_id)
 
@@ -83,11 +98,12 @@ class BiometricAuth:
         )
 
     def enroll_user(self, user_id: int, samples: Samples) -> bool:
-        """Save a user's face samples, write a Biometric Profile, and index the face.
+        """Save a user's samples, write a Biometric Profile, and index face and voice.
 
         Returns False if there are no face samples or the user does not exist.
-        Voice samples are optional in this slice (face only); the voice path is
-        recorded only when voice clips are supplied.
+        Voice clips are indexed when supplied; the voice path is recorded only
+        then. (The GUI will capture voice once the mic-record step is added; until
+        then enrollment indexes whatever is supplied.)
         """
         faces = samples.get("faces") or []
         voices = samples.get("voices") or []
@@ -118,7 +134,11 @@ class BiometricAuth:
         )
         self._store.write("biometric_profiles", profiles)
 
-        return self._faces.train_model([(user_id, image) for image in faces])
+        if not self._faces.train_model([(user_id, image) for image in faces]):
+            return False
+        if voices:
+            return self._voices.train_model([(user_id, clip) for clip in voices])
+        return True
 
     def _suspension_notice(self, user_id: int) -> str:
         records = self._store.read("suspensions", default=[])

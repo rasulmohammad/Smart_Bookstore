@@ -37,11 +37,16 @@ suspended_at, reinstated_at, reinstated_by).
 Full text as it goes in the report. Use it as an example of the Section 4 format (see
 `docs/REPORT-STYLE.md`) and as the exact behavior of the S1 methods you call.
 
-**Implementation note.** Voice is not a feature yet (team decision): `login` keeps the
-`voice_clip` parameter from the design but ignores it, so sign-in works with a face
-alone, and `enroll_user` treats voice samples as optional. The `VoiceClassifier`
-pseudo-code below is the target design and is not built. Face recognition uses pretrained
-inference (MTCNN + facenet), not training; see the FaceRecognizer block.
+**Implementation note.** Both face and voice are **pretrained inference, no training**
+(team decision, issue #5): MTCNN + facenet for face, a text-independent speaker encoder
+(Resemblyzer) for voice. `login` matches **face and voice** and both must identify the
+same user when both are supplied; if one device is missing, the available method alone is
+used (UC-01). Voice is **text-independent**: the user may say anything. The models load
+lazily behind a backend, so the package imports without the ML libraries; tests inject
+fakes. Real runs need the extras: `uv sync --extra face --extra voice`.
+
+Not yet wired: the GUI does not capture a voice clip yet, so in the running app login
+currently uses the face-only fallback until the mic-record step is added.
 
 ```
 BiometricAuth
@@ -162,44 +167,44 @@ return true;
 
 VoiceClassifier
 
+Pretrained, text-independent inference, no model training. A pretrained speaker
+encoder (Resemblyzer d-vectors) turns any spoken clip into an embedding vector;
+a new clip is matched to an enrolled user by cosine similarity over the vectors
+saved in voice_index.json. "train_model" builds that vector index. The user may
+say anything; we match the voice, not the words.
+
 extract_features(audio)
 Input: audio (voice clip)
-Output: feature vector (list of float)
-Function: turns a voice clip into MFCC features with librosa.
+Output: speaker embedding vector (list of float)
+Function: turns a clip into its speaker embedding.
 Pseudo-code:
-signal = load audio with librosa at a fixed sample rate;
-signal = remove silence at the start and end of signal;
-mfcc = librosa MFCC values of signal for each frame;
-return average of mfcc over all frames;
+return speaker encoder embedding of audio;
 
 identify_speaker(audio)
 Input: audio (voice clip)
 Output: user_id (int), or None if no enrolled user matches
-Function: predicts which enrolled user is speaking.
+Function: matches a clip to an enrolled user by embedding similarity.
 Pseudo-code:
-features = extract_features(audio);
-load trained PyTorch classifier from local file;
-probs = classifier predicts a probability for each enrolled user from features;
-best = user_id with the highest probability;
-if probs[best] < VOICE_MATCH_THRESHOLD:
+index = read voice_index (list of {user_id, vector});
+if index is empty:
     return None;
-return best;
+vector = extract_features(audio);
+best = entry in index with the highest cosine similarity to vector;
+if best.similarity < VOICE_MATCH_THRESHOLD:
+    return None;
+return best.user_id;
 
 train_model(samples)
 Input: samples (list of (user_id, voice clip) pairs)
-Output: boolean, true if training succeeds
-Function: trains the voice classifier on the enrollment samples.
+Output: boolean, true if at least one clip was indexed
+Function: builds the embedding index for the given users (no network training).
 Pseudo-code:
-X = empty list;
-y = empty list;
-for (user_id, clip) in samples:
-    X.append(extract_features(clip));
-    y.append(user_id);
-if X is empty:
+if samples is empty:
     return false;
-for epoch in 1 to EPOCHS:
-    train classifier on X with labels y;
-save classifier to local file;
+index = read voice_index, dropping entries for the user_ids in samples;
+for (user_id, clip) in samples:
+    append {user_id, vector = extract_features(clip)} to index;
+save index to voice_index;
 return true;
 
 
