@@ -10,12 +10,20 @@ import pytest
 
 from smart_bookstore.auth import controller
 from smart_bookstore.auth.biometric_auth import Session
+from smart_bookstore.storage import JsonStore
 
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setattr(controller, "_DATA_DIR", tmp_path)
     return controller.AuthController()
+
+
+def _seed_user(tmp_path, user_id=1, status="Active", role="RC"):
+    """Write one User record so whoami's status re-check can find the account."""
+    JsonStore(tmp_path).write(
+        "users", [{"user_id": user_id, "status": status, "role": role}]
+    )
 
 
 @pytest.fixture
@@ -29,7 +37,8 @@ def test_whoami_starts_unauthenticated(api):
     assert api.whoami() == {"ok": True, "authenticated": False}
 
 
-def test_successful_login_opens_session(has_frame, monkeypatch):
+def test_successful_login_opens_session(has_frame, tmp_path, monkeypatch):
+    _seed_user(tmp_path, user_id=1, status="Active", role="VC")
     monkeypatch.setattr(has_frame, "_authenticate", lambda image: Session(1, "VC", "t"))
 
     res = has_frame.login_from_camera()
@@ -95,13 +104,42 @@ def test_login_releases_camera_on_success_and_failure(has_frame, monkeypatch):
     assert len(releases) >= 2  # released on every attempt (early + finally)
 
 
-def test_logout_clears_session(has_frame, monkeypatch):
+def test_logout_clears_session(has_frame, tmp_path, monkeypatch):
+    _seed_user(tmp_path, user_id=1, status="Active", role="RC")
     monkeypatch.setattr(has_frame, "_authenticate", lambda image: Session(1, "RC", "t"))
     has_frame.login_from_camera()
     assert has_frame.whoami()["authenticated"] is True
 
     assert has_frame.logout() == {"ok": True}
     assert has_frame.whoami()["authenticated"] is False
+
+
+def test_whoami_drops_session_when_user_suspended_mid_session(has_frame, tmp_path, monkeypatch):
+    """A suspension applied after login (e.g. by S3) logs the user out on the
+    next whoami, and the in-memory session is cleared."""
+    _seed_user(tmp_path, user_id=1, status="Active", role="RC")
+    monkeypatch.setattr(has_frame, "_authenticate", lambda image: Session(1, "RC", "t"))
+    has_frame.login_from_camera()
+    assert has_frame.whoami()["authenticated"] is True
+
+    # S3 suspends the account while the user is still logged in.
+    _seed_user(tmp_path, user_id=1, status="Suspended", role="RC")
+
+    assert has_frame.whoami() == {"ok": True, "authenticated": False}
+    assert has_frame._session is None  # the stale session was cleared
+
+
+def test_whoami_drops_session_when_user_no_longer_exists(has_frame, tmp_path, monkeypatch):
+    """If the account is gone (check_status returns None), whoami reports out."""
+    _seed_user(tmp_path, user_id=1, status="Active", role="RC")
+    monkeypatch.setattr(has_frame, "_authenticate", lambda image: Session(1, "RC", "t"))
+    has_frame.login_from_camera()
+    assert has_frame.whoami()["authenticated"] is True
+
+    JsonStore(tmp_path).write("users", [])  # account removed
+
+    assert has_frame.whoami() == {"ok": True, "authenticated": False}
+    assert has_frame._session is None
 
 
 def test_shutdown_releases_camera_and_drops_session(has_frame, monkeypatch):
