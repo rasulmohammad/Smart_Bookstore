@@ -244,7 +244,9 @@ REGISTRATION_HTML = """
 
   // ---- dashboard (protected) ----
   function renderDashboard(who) {
-    el('dash-msg').textContent = 'Signed in as user #' + who.user_id + ' (' + who.role + ')';
+    const label = who.name ? who.name : 'user #' + who.user_id;
+    el('dash-msg').textContent =
+      'Signed in as ' + label + ' (' + who.role + ', user #' + who.user_id + ')';
   }
   async function signOut() {
     await callAuth('logout');

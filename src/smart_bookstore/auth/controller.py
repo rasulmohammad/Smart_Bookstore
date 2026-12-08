@@ -217,7 +217,12 @@ class AuthController:
                 return _login_error(result)
             with self._state_lock:
                 self._session = result
-            return {"ok": True, "user_id": result.user_id, "role": result.role}
+            return {
+                "ok": True,
+                "user_id": result.user_id,
+                "role": result.role,
+                "name": result.name,
+            }
         finally:
             self._release_camera()
             self._release_mic()
@@ -250,6 +255,7 @@ class AuthController:
             "authenticated": True,
             "user_id": session.user_id,
             "role": session.role,
+            "name": session.name,
         }
 
     def logout(self) -> dict:

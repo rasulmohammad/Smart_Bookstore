@@ -42,12 +42,20 @@ def test_whoami_starts_unauthenticated(api):
 
 def test_successful_login_opens_session(has_frame, tmp_path, monkeypatch):
     _seed_user(tmp_path, user_id=1, status="Active", role="VC")
-    monkeypatch.setattr(has_frame, "_authenticate", lambda image, voice=None: Session(1, "VC", "t"))
+    monkeypatch.setattr(
+        has_frame, "_authenticate", lambda image, voice=None: Session(1, "VC", "t", name="Ada")
+    )
 
     res = has_frame.login_from_camera()
 
-    assert res == {"ok": True, "user_id": 1, "role": "VC"}
-    assert has_frame.whoami() == {"ok": True, "authenticated": True, "user_id": 1, "role": "VC"}
+    assert res == {"ok": True, "user_id": 1, "role": "VC", "name": "Ada"}
+    assert has_frame.whoami() == {
+        "ok": True,
+        "authenticated": True,
+        "user_id": 1,
+        "role": "VC",
+        "name": "Ada",
+    }
 
 
 def test_failed_recognition_is_retryable_and_keeps_no_session(has_frame, monkeypatch):

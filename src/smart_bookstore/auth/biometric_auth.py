@@ -32,6 +32,7 @@ class Session:
     user_id: int
     role: str
     login_time: str
+    name: str = ""
 
 
 class BiometricAuth:
@@ -95,6 +96,7 @@ class BiometricAuth:
             user_id=user["user_id"],
             role=user["role"],
             login_time=datetime.now(UTC).isoformat(),
+            name=user.get("name", ""),
         )
 
     def enroll_user(self, user_id: int, samples: Samples) -> bool:
