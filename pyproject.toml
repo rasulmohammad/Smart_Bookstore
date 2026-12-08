@@ -15,7 +15,10 @@ face = ["facenet-pytorch>=2.5"]
 # Tests use a fake backend and monkeypatch the recorder, so they do not need this.
 # `sounddevice` records the clip and `soundfile` writes it to WAV bytes. On macOS
 # the sounddevice wheel bundles PortAudio, so no system install is needed.
-voice = ["resemblyzer>=0.1.4", "soundfile>=0.12", "sounddevice>=0.4"]
+# `setuptools` provides `pkg_resources`, which resemblyzer's `webrtcvad` imports
+# at runtime; a uv venv on Python 3.12+ does not ship it otherwise. Capped below
+# 81 because setuptools removed `pkg_resources` there.
+voice = ["resemblyzer>=0.1.4", "soundfile>=0.12", "sounddevice>=0.4", "setuptools>=70,<81"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
