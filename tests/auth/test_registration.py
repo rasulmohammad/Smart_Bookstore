@@ -73,13 +73,13 @@ def test_username_exists_is_case_insensitive(store, tmp_path):
 
 
 def test_enroll_user_requires_existing_user(store, tmp_path):
-    auth = BiometricAuth(store, tmp_path, FaceRecognizer())
+    auth = BiometricAuth(store, tmp_path, FaceRecognizer(store))
 
     assert auth.enroll_user(99, {"faces": [b"x"], "voices": []}) is False
 
 
 def test_enroll_user_rejects_no_faces(store, tmp_path):
     store.write("users", [{"user_id": 1}])
-    auth = BiometricAuth(store, tmp_path, FaceRecognizer())
+    auth = BiometricAuth(store, tmp_path, FaceRecognizer(store))
 
     assert auth.enroll_user(1, {"faces": [], "voices": []}) is False

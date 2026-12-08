@@ -21,7 +21,7 @@ If you call an S1 method, this is what it does and returns.
 |---|---|---|
 | `AccountManager.check_status(user_id)` | `"Active"`, `"Suspended"`, or None | Reads the account status |
 | `AccountManager.suspend_user(user_id, reason)` | bool | Sets status to Suspended and creates a Suspension record. If already suspended, adds the reason to the open record. Ends the user's session. |
-| `AccountManager.reinstate_user(user_id)` | bool | SU only. Works only if the balance is **above $0**. Sets status to Active and resets warnings to 0. |
+| `AccountManager.reinstate_user(user_id)` | bool | SU only, **manual**. Works only if the balance is **above $0**. Sets status to Active and resets warnings to 0. A deposit that lifts a suspended user above $0 does **not** auto-reinstate; it raises a notification (event A) so an SU can act. See root AGENTS.md Section 4. |
 | `AccountManager.add_warning(user_id)` | bool | Adds 1 warning. A **VC is demoted** to RC. An **RC with more than 2 warnings is suspended**. S4 does not need to suspend or demote anyone itself. |
 | `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
 | `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
@@ -36,6 +36,12 @@ suspended_at, reinstated_at, reinstated_by).
 
 Full text as it goes in the report. Use it as an example of the Section 4 format (see
 `docs/REPORT-STYLE.md`) and as the exact behavior of the S1 methods you call.
+
+**Implementation note.** Voice is not a feature yet (team decision): `login` keeps the
+`voice_clip` parameter from the design but ignores it, so sign-in works with a face
+alone, and `enroll_user` treats voice samples as optional. The `VoiceClassifier`
+pseudo-code below is the target design and is not built. Face recognition uses pretrained
+inference (MTCNN + facenet), not training; see the FaceRecognizer block.
 
 ```
 BiometricAuth
@@ -106,45 +112,51 @@ return session;
 
 FaceRecognizer
 
+Pretrained inference, no model training (team decision, issue #5). MTCNN finds
+and crops the face; facenet-pytorch (InceptionResnetV1, vggface2) turns a crop
+into an embedding vector; a new face is matched to an enrolled user by cosine
+similarity over the vectors saved in face_index.json. "train_model" builds that
+vector index; it does not train a network.
+
 detect_face(image)
 Input: image (webcam frame)
 Output: cropped face image, or None if no face is found
-Function: finds the face in a webcam frame with YOLOv8.
+Function: finds and crops the face with MTCNN.
 Pseudo-code:
-boxes = YOLOv8 face detector finds faces in image;
-if boxes is empty:
+box = MTCNN detects the largest face in image;
+if box is None:
     return None;
-best = box in boxes with the highest confidence;
-if best.confidence < DETECT_THRESHOLD:
-    return None;
-return image cropped to best;
+return image cropped to box;
 
 identify_face(face)
 Input: face (cropped face image)
 Output: user_id (int), or None if no enrolled user matches
-Function: matches a face to an enrolled user.
+Function: matches a face to an enrolled user by embedding similarity.
 Pseudo-code:
-load trained face model from local file;
-scores = model predicts a score for each enrolled user;
-best = user_id with the highest score;
-if scores[best] < FACE_MATCH_THRESHOLD:
+index = read face_index (list of {user_id, vector});
+if index is empty:
     return None;
-return best;
+vector = facenet embedding of face;
+best = entry in index with the highest cosine similarity to vector;
+if best.similarity < FACE_MATCH_THRESHOLD:
+    return None;
+return best.user_id;
 
 train_model(samples)
 Input: samples (list of (user_id, face image) pairs)
-Output: boolean, true if training succeeds
-Function: trains the face model on the enrollment samples.
+Output: boolean, true if at least one face was indexed
+Function: builds the embedding index for the given users (no network training).
 Pseudo-code:
-faces = empty list;
+if samples is empty:
+    return false;
+index = read face_index, dropping entries for the user_ids in samples;
 for (user_id, image) in samples:
     face = detect_face(image);
     if face is not None:
-        faces.append((face, user_id));
-if faces is empty:
+        append {user_id, vector = facenet embedding of face} to index;
+if nothing was added:
     return false;
-train YOLOv8 classification model on faces, with user_id as the label;
-save model to local file;
+save index to face_index;
 return true;
 
 
