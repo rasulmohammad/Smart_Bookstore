@@ -10,9 +10,15 @@ dependencies = ["pywebview>=5", "opencv-python>=4.9"]
 # Real face recognition (MTCNN + facenet). Heavy (pulls torch); opt in with
 # `uv sync --extra face`. The tests use a fake backend and do not need this.
 face = ["facenet-pytorch>=2.5"]
-# Real speaker recognition (Resemblyzer, text-independent d-vectors). Heavy
-# (pulls torch + librosa); opt in with `uv sync --extra voice`. Tests use a fake.
-voice = ["resemblyzer>=0.1.4", "soundfile>=0.12"]
+# Real speaker recognition (Resemblyzer, text-independent d-vectors) plus mic
+# capture. Heavy (pulls torch + librosa); opt in with `uv sync --extra voice`.
+# Tests use a fake backend and monkeypatch the recorder, so they do not need this.
+# `sounddevice` records the clip and `soundfile` writes it to WAV bytes. On macOS
+# the sounddevice wheel bundles PortAudio, so no system install is needed.
+# `setuptools` provides `pkg_resources`, which resemblyzer's `webrtcvad` imports
+# at runtime; a uv venv on Python 3.12+ does not ship it otherwise. Capped below
+# 81 because setuptools removed `pkg_resources` there.
+voice = ["resemblyzer>=0.1.4", "soundfile>=0.12", "sounddevice>=0.4", "setuptools>=70,<81"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

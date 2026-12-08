@@ -14,6 +14,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# Import S1's classes from their submodules, not the `auth` package, so S3 does
+# not pull in the GUI controller's `cv2` dependency.
+from smart_bookstore.auth.account_manager import AccountManager
+from smart_bookstore.auth.tier_policy import TierPolicy
 from smart_bookstore.storage import JsonStore
 from smart_bookstore.transactions.deposit_service import DepositService
 from smart_bookstore.transactions.finance_report import FinanceReport
@@ -29,29 +33,6 @@ _DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 CUSTOMER_ROLES = ("RC", "VC")
 
 Result = dict[str, Any]
-
-
-class _UnwiredAccounts(AccountManagerLike, TierPolicyLike):
-    """Stand-in until S1's AccountManager and TierPolicy exist.
-
-    It marks a user Suspended in users.json and never promotes anyone.
-    """
-
-    def __init__(self, store: JsonStore):
-        self._store = store
-
-    def suspend_user(self, user_id: int, reason: str) -> bool:
-        users: list[dict[str, Any]] = self._store.read("users", default=[])
-        for user in users:
-            if user["user_id"] == user_id:
-                user["status"] = "Suspended"
-                self._store.write("users", users)
-                return True
-        return False
-
-    @staticmethod
-    def check_upgrade(user_id: int) -> bool:
-        return False
 
 
 def _fail(message: str) -> Result:
@@ -100,14 +81,16 @@ class TransactionController:
         self._ledger = Ledger(self._store)
         self._deposits = DepositService(self._ledger)
         self._report = FinanceReport(self._ledger)
-        # TODO: pass S1's AccountManager and TierPolicy from AppApi once they exist.
-        unwired = _UnwiredAccounts(self._store)
+        # Default to S1's real AccountManager and TierPolicy; callers (tests, the
+        # app bridge) may still inject their own. TierPolicy and the purchase flow
+        # share one OrderHistory.
+        orders = OrderHistory(self._store)
         self._service = TransactionService(
             self._store,
             self._ledger,
-            OrderHistory(self._store),
-            account_manager if account_manager is not None else unwired,
-            tier_policy if tier_policy is not None else unwired,
+            orders,
+            account_manager if account_manager is not None else AccountManager(self._store),
+            tier_policy if tier_policy is not None else TierPolicy(self._store, orders),
         )
 
     @_safe

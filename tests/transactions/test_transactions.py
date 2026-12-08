@@ -609,7 +609,7 @@ def test_controller_overdraft_purchase_succeeds_and_suspends(controller_env):
     assert accounts.suspended == [(1, "negative balance")]
 
 
-def test_controller_default_stand_in_marks_user_suspended_in_users_json(tmp_path):
+def test_controller_default_wiring_marks_user_suspended_in_users_json(tmp_path):
     store = JsonStore(tmp_path)
     store.write("users", [make_user(1, balance=0)])
     store.write("books", [make_book()])
@@ -666,7 +666,7 @@ def test_end_to_end_overdraft_then_deposit_then_report(tmp_path):
     store = JsonStore(tmp_path)
     store.write("users", [make_user(1, balance=1500), make_user(3, "SU")])
     store.write("books", [make_book(price_cents=2000, stock=3)])
-    controller = TransactionController(tmp_path)  # uses the built-in S1 stand-ins
+    controller = TransactionController(tmp_path)  # uses the real S1 AccountManager and TierPolicy
 
     purchase = controller.purchase(1, 10)
     assert purchase["ok"] is True
