@@ -358,7 +358,7 @@ def test_service_overdraft_completes_purchase_fines_and_suspends(service_env):
     assert result["ok"] is True
     assert (result["fine_cents"], result["suspended"]) == (100, True)
     assert user["balance"] == 1500 - 2000 - 100
-    assert user["status"] == "Suspended"
+    assert user["status"] == "Active"  # status belongs to S1, so the service leaves it alone
     assert store.read("users")[0]["balance"] == -600
     assert store.read("books")[0]["stock"] == 2
     ledger = store.read("ledger")
@@ -393,7 +393,7 @@ def test_service_out_of_stock_book_cannot_be_purchased(service_env):
     assert user["balance"] == 5000
 
 
-def test_service_user_is_marked_vc_when_tier_policy_promotes(service_env):
+def test_service_never_changes_role_itself_even_when_tier_policy_promotes(service_env):
     store, _, accounts, _, load = service_env
     tiers = FakeTierPolicy(promotes=True)
     service = TransactionService(store, Ledger(store), OrderHistory(store), accounts, tiers)
@@ -402,7 +402,73 @@ def test_service_user_is_marked_vc_when_tier_policy_promotes(service_env):
 
     service.purchase_book(user, book)
 
-    assert user["role"] == "VC"
+    assert tiers.checked == [1]
+    assert user["role"] == "RC"  # role belongs to S1, so the service leaves it alone
+
+
+class PersistingTierPolicy:
+    """Behaves like S1's real TierPolicy: saves the promotion to users.json, then returns True."""
+
+    def __init__(self, store):
+        self._store = store
+
+    def check_upgrade(self, user_id):
+        users = self._store.read("users")
+        for record in users:
+            if record["user_id"] == user_id:
+                record["role"] = "VC"
+        self._store.write("users", users)
+        return True
+
+
+def test_service_promotion_saved_by_s1_survives_and_keeps_the_new_balance(service_env):
+    store, _, accounts, _, load = service_env
+    service = TransactionService(
+        store, Ledger(store), OrderHistory(store), accounts, PersistingTierPolicy(store)
+    )
+    user, book = make_user(balance=5000), make_book(price_cents=2000)
+    load(user, book)
+
+    service.purchase_book(user, book)
+
+    saved = store.read("users")[0]
+    assert saved["role"] == "VC"
+    assert saved["balance"] == 3000
+
+
+def test_service_unknown_book_changes_nothing(service_env):
+    store, service, _, tiers, load = service_env
+    user = make_user()
+    load(user, make_book(book_id=10))
+    missing = make_book(book_id=99, stock=3)
+
+    result = service.purchase_book(user, missing)
+
+    assert result["ok"] is False
+    assert result["message"] == "Book not found."
+    assert user["balance"] == 5000
+    assert missing["stock"] == 3
+    assert store.read("users")[0]["balance"] == 5000
+    assert store.read("books")[0]["stock"] == 3
+    assert store.read("orders") is None
+    assert store.read("ledger") is None
+    assert tiers.checked == []
+
+
+def test_service_uses_stock_and_price_from_books_json_not_the_callers_copy(service_env):
+    store, service, _, _, load = service_env
+    user = make_user(balance=5000)
+    load(user, make_book(price_cents=2000, stock=0))  # store: sold out
+    stale = make_book(price_cents=500, stock=9)  # caller still thinks it is available
+
+    assert service.purchase_book(user, stale)["message"] == "This book is out of stock."
+
+    store.write("books", [make_book(price_cents=2000, stock=4)])  # store: restocked, real price
+    result = service.purchase_book(user, stale)
+
+    assert result["price_paid_cents"] == 2000
+    assert store.read("books")[0]["stock"] == 3
+    assert stale["stock"] == 3  # the caller's copy is refreshed from the store
 
 
 # ---------------------------------------------------------------------------
@@ -495,6 +561,18 @@ def test_controller_purchase_with_string_ids(controller_env):
     assert result["suspended"] is False
     assert store.read("books")[0]["stock"] == 2
     assert store.read("orders")[0]["book_id"] == 10
+
+
+def test_controller_get_balance_reads_back_the_role_s1_saved_after_a_purchase(tmp_path):
+    store = JsonStore(tmp_path)
+    store.write("users", [make_user(1, balance=5000)])
+    store.write("books", [make_book()])
+    controller = TransactionController(tmp_path, FakeAccountManager(), PersistingTierPolicy(store))
+
+    assert controller.purchase(1, 10)["ok"] is True
+
+    assert controller.get_balance(1)["role"] == "VC"
+    assert store.read("users")[0]["balance"] == 3000
 
 
 def test_controller_vc_purchase_is_discounted(controller_env):
