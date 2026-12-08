@@ -85,7 +85,12 @@ changes their own folder:
 - **Login:** face **and** voice must both match the same user. If the camera or microphone
   is not available, the remaining method alone is used (UC-01).
 - **Reinstatement:** balance must be **positive (> $0)**. Matches the project description.
-  The Phase 1 SRS said >= $0.
+  The Phase 1 SRS said >= $0. Reinstatement is **manual**: an SU restores the account via
+  `AccountManager.reinstate_user`. A deposit that lifts a suspended user above $0 does
+  **not** auto-reinstate. Instead, when a deposit brings a suspended user above $0
+  (**event A**), the system raises a **notification** so an SU can see it and act, rather
+  than it being silent. The deposit flow (S3) raises the notification; S1 does the
+  reinstatement.
 - **Demotion:** a VC who is demoted to RC **cannot be promoted again automatically** (the
   `demoted` flag on User). May become less strict later.
 - **VIP rule:** more than 3 purchases or more than $200 spent. VC gets 10% off.

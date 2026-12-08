@@ -42,12 +42,14 @@ def register_account(
     data_dir: str | Path,
     name: str,
     face_images: list[bytes],
+    faces: FaceRecognizer | None = None,
 ) -> User:
     """Create a Registered Customer and enroll their face.
 
     The username (`name`) must be unique. Raises ValueError when it is blank,
     already taken, or no face image is supplied, and RuntimeError if enrollment
-    fails (the new user is rolled back first).
+    fails (the new user is rolled back first). Pass `faces` to inject a
+    recognizer (tests do); otherwise a default one is built on `store`.
     """
     clean_name = (name or "").strip()
     if not clean_name:
@@ -71,7 +73,8 @@ def register_account(
     }
     store.write("users", [*users, user])
 
-    auth = BiometricAuth(store, data_dir, FaceRecognizer())
+    recognizer = faces if faces is not None else FaceRecognizer(store)
+    auth = BiometricAuth(store, data_dir, recognizer)
     enrolled = auth.enroll_user(next_id, {"faces": face_images, "voices": []})
     if not enrolled:
         store.write("users", users)  # roll back the orphaned account
