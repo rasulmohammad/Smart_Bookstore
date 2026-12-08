@@ -10,7 +10,7 @@ shared rules and the cross-subsystem calls. Use these exact class and method nam
 | BiometricAuth | `login(face_image, voice_clip)`, `enroll_user(user_id, samples)`, `create_session(user)` |
 | FaceRecognizer | `detect_face(image)`, `identify_face(face)`, `train_model(samples)` |
 | VoiceClassifier | `extract_features(audio)`, `identify_speaker(audio)`, `train_model(samples)` |
-| AccountManager | `check_status(user_id)`, `suspend_user(user_id, reason)`, `reinstate_user(user_id)`, `add_warning(user_id)`, `demote_user(user_id)` |
+| AccountManager | `check_status(user_id)`, `suspend_user(user_id, reason)`, `reinstate_user(user_id, by_user_id)`, `add_warning(user_id)`, `demote_user(user_id)` |
 | TierPolicy | `check_upgrade(user_id)`, `promote_to_vip(user_id)` |
 
 ## What S1 gives other subsystems
@@ -21,7 +21,7 @@ If you call an S1 method, this is what it does and returns.
 |---|---|---|
 | `AccountManager.check_status(user_id)` | `"Active"`, `"Suspended"`, or None | Reads the account status |
 | `AccountManager.suspend_user(user_id, reason)` | bool | Sets status to Suspended and creates a Suspension record. If already suspended, adds the reason to the open record. Ends the user's session. |
-| `AccountManager.reinstate_user(user_id)` | bool | SU only. Works only if the balance is **above $0**. Sets status to Active and resets warnings to 0. |
+| `AccountManager.reinstate_user(user_id, by_user_id)` | bool | SU only. Works only if the balance is **above $0**. Sets status to Active, resets warnings to 0, and records `by_user_id` (the SU) on the Suspension record as `reinstated_by`. |
 | `AccountManager.add_warning(user_id)` | bool | Adds 1 warning. A **VC is demoted** to RC. An **RC with more than 2 warnings is suspended**. S4 does not need to suspend or demote anyone itself. |
 | `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
 | `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
@@ -226,8 +226,8 @@ Close connection;
 end the user's session if the user is logged in;
 return true;
 
-reinstate_user(user_id)
-Input: user_id (int)
+reinstate_user(user_id, by_user_id)
+Input: user_id (int), by_user_id (int, the logged-in SU)
 Output: boolean, true if the account is reinstated
 Function: lets the SU restore a suspended account with a positive balance.
 Pseudo-code:
@@ -243,7 +243,7 @@ user.status = "Active";
 user.warnings = 0;
 suspension = user's open Suspension record;
 suspension.reinstated_at = now;
-suspension.reinstated_by = user_id of the logged-in SU;
+suspension.reinstated_by = by_user_id;
 save user and suspension;
 Close connection;
 return true;
