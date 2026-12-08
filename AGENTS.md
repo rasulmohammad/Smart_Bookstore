@@ -82,8 +82,12 @@ changes their own folder:
 
 ## 4. Decisions already made
 
-- **Login:** face **and** voice must both match the same user. If the camera or microphone
-  is not available, the remaining method alone is used (UC-01).
+- **Login:** face **and** voice must both match the same user. Both are **mandatory** in the
+  GUI: registration and login both run photo -> voice -> processing, and a step the user
+  cannot skip. If the camera or microphone is not available, the step blocks and the flow
+  cannot complete (no face-only or voice-only fallback). This supersedes the earlier UC-01
+  "use the remaining method alone" rule; UC-01's use-case text still needs the same update.
+  `BiometricAuth.login` still accepts a single biometric; the controller/GUI enforce "both".
 - **Reinstatement:** balance must be **positive (> $0)**. Matches the project description.
   The Phase 1 SRS said >= $0. Reinstatement is **manual**: an SU restores the account via
   `AccountManager.reinstate_user`. A deposit that lifts a suspended user above $0 does

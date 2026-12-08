@@ -133,11 +133,11 @@ class AuthController:
         return {"ok": True}
 
     def capture_voice(self) -> dict:
-        """Record a voice sample for registration (held until completion).
+        """Record a voice sample for registration or login (held until used).
 
         Returns {ok: True, captured: bool}. When no microphone is available the
-        clip is None and `captured` is False, so registration can still finish
-        face-only (voice is optional at enrollment).
+        clip is None and `captured` is False; the GUI treats that as a failed,
+        required step (a voice recording is mandatory, see AGENTS.md Section 4).
         """
         clip = self._record_clip()
         self._voice = clip
@@ -148,7 +148,7 @@ class AuthController:
         return {"ok": True}
 
     def complete_registration(self) -> dict:
-        """Write the account and face sample. Face capture is required."""
+        """Write the account. Both a face and a voice sample are required."""
         if not self._begin_busy():
             return {"ok": False, "error": "Please wait for the current step to finish."}
         try:
@@ -156,7 +156,9 @@ class AuthController:
                 return {"ok": False, "error": "No username set"}
             if self._face is None:
                 return {"ok": False, "error": "Capture your face first"}
-            voice_clips = [self._voice] if self._voice is not None else None
+            if self._voice is None:
+                return {"ok": False, "error": "Record your voice first"}
+            voice_clips = [self._voice]
             try:
                 store = JsonStore(_DATA_DIR)
                 user = register_account(
@@ -173,17 +175,19 @@ class AuthController:
 
     # --- login / session ---
 
-    def login_from_camera(self) -> dict:
-        """Grab a frame and a voice clip, match them, and open a session.
+    def login_from_samples(self) -> dict:
+        """Match the held face + voice samples and open a session.
 
-        Both biometrics are captured: a camera frame, then a short voice clip.
-        They must identify the same user when both are present; if the mic is
-        missing the clip is None and the face alone is used (UC-01).
+        The GUI captures the face (on a countdown) and records the voice on
+        separate steps before this runs; both are mandatory, so the samples are
+        read from state here rather than grabbed live. They must identify the
+        same user (see `BiometricAuth.login`).
 
-        On success stores the session and returns {ok, user_id, role}. On failure
-        returns {ok: False, error, kind}, where `kind` tells the frontend how to
-        recover: "no_camera" (reopen), "suspended" (needs a super-user, no retry),
-        "no_match" (retry), or "busy" (an attempt is already running).
+        On success stores the session and returns {ok, user_id, role, name}. On
+        failure returns {ok: False, error, kind}, where `kind` tells the frontend
+        how to recover: "no_camera" (no face held), "suspended" (needs a
+        super-user, no retry), "no_match" (retry), or "busy" (an attempt is
+        already running).
         """
         if not self._begin_busy():
             return {
@@ -192,27 +196,19 @@ class AuthController:
                 "kind": "busy",
             }
         try:
-            frame = self._read_frame()
-            if frame is None:
+            if self._face is None:
                 return {
                     "ok": False,
-                    "error": "The camera is not available. Reopen it and try again.",
+                    "error": "Capture your face first, then try again.",
                     "kind": "no_camera",
                 }
-            encoded, buffer = cv2.imencode(".png", frame)
-            # Release the camera before the (slower) recognition so the camera is
-            # never held during matching and the light turns off right away.
-            self._release_camera()
-            if not encoded:
+            if self._voice is None:
                 return {
                     "ok": False,
-                    "error": "Could not read the camera frame. Please try again.",
+                    "error": "Record your voice first, then try again.",
                     "kind": "no_match",
                 }
-            # Record a voice clip after the camera is freed (slow work, one
-            # device at a time). No mic -> None, and login proceeds face-only.
-            voice_clip = self._record_clip()
-            result = self._authenticate(buffer.tobytes(), voice_clip)
+            result = self._authenticate(self._face, self._voice)
             if isinstance(result, str):
                 return _login_error(result)
             with self._state_lock:
@@ -224,6 +220,8 @@ class AuthController:
                 "name": result.name,
             }
         finally:
+            self._face = None
+            self._voice = None
             self._release_camera()
             self._release_mic()
             self._end_busy()

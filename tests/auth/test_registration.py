@@ -91,3 +91,31 @@ def test_enroll_user_rejects_no_faces(store, tmp_path):
     auth = BiometricAuth(store, tmp_path, FaceRecognizer(store))
 
     assert auth.enroll_user(1, {"faces": [], "voices": []}) is False
+
+
+def test_register_rejects_duplicate_face(store, tmp_path):
+    # Same face bytes (same person) under a second username is refused.
+    register_account(store, tmp_path, "Ada", [b"same-face"])
+
+    with pytest.raises(ValueError, match="already registered"):
+        register_account(store, tmp_path, "Johnny", [b"same-face"])
+
+    assert len(store.read("users")) == 1
+
+
+def test_register_rejects_duplicate_voice(store, tmp_path):
+    # A different face but the same voice still means the same person: refuse.
+    register_account(store, tmp_path, "Ada", [b"ada-face"], voice_clips=[b"same-voice"])
+
+    with pytest.raises(ValueError, match="already registered"):
+        register_account(store, tmp_path, "Johnny", [b"johnny-face"], voice_clips=[b"same-voice"])
+
+    assert len(store.read("users")) == 1
+
+
+def test_register_allows_a_different_person(store, tmp_path):
+    # Different face and voice: a genuinely new person is not blocked.
+    register_account(store, tmp_path, "Ada", [b"ada-face"], voice_clips=[b"ada-voice"])
+    register_account(store, tmp_path, "Bob", [b"bob-face"], voice_clips=[b"bob-voice"])
+
+    assert len(store.read("users")) == 2

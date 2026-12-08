@@ -51,11 +51,12 @@ def register_account(
     """Create a Registered Customer and enroll their face (and voice, if given).
 
     The username (`name`) must be unique. Raises ValueError when it is blank,
-    already taken, or no face image is supplied, and RuntimeError if enrollment
-    fails (the new user is rolled back first). `voice_clips` are optional: when
-    present they are indexed too; when absent the account is face-only. Pass
-    `faces`/`voices` to inject recognizers (tests do); otherwise defaults are
-    built on `store`.
+    already taken, no face image is supplied, or the same person is already
+    enrolled (one body, one account: the face or voice matches an existing user),
+    and RuntimeError if enrollment fails (the new user is rolled back first).
+    `voice_clips` are optional: when present they are indexed too; when absent the
+    account is face-only. Pass `faces`/`voices` to inject recognizers (tests do);
+    otherwise defaults are built on `store`.
     """
     clean_name = (name or "").strip()
     if not clean_name:
@@ -66,6 +67,12 @@ def register_account(
     users: list[User] = store.read("users", default=[])
     if any(user["name"].casefold() == clean_name.casefold() for user in users):
         raise ValueError("This user already has an account")
+
+    recognizer = faces if faces is not None else FaceRecognizer(store)
+    voice_recognizer = voices if voices is not None else VoiceClassifier(store)
+    if _already_enrolled(recognizer, voice_recognizer, face_images, voice_clips or []):
+        raise ValueError("This person is already registered")
+
     next_id = max((user["user_id"] for user in users), default=0) + 1
     user: User = {
         "user_id": next_id,
@@ -79,11 +86,32 @@ def register_account(
     }
     store.write("users", [*users, user])
 
-    recognizer = faces if faces is not None else FaceRecognizer(store)
-    auth = BiometricAuth(store, data_dir, recognizer, voices=voices)
+    auth = BiometricAuth(store, data_dir, recognizer, voices=voice_recognizer)
     enrolled = auth.enroll_user(next_id, {"faces": face_images, "voices": voice_clips or []})
     if not enrolled:
         store.write("users", users)  # roll back the orphaned account
         raise RuntimeError("enrollment failed")
 
     return user
+
+
+def _already_enrolled(
+    faces: FaceRecognizer,
+    voices: VoiceClassifier,
+    face_images: list[bytes],
+    voice_clips: list[bytes],
+) -> bool:
+    """True if any captured face or voice matches an already-enrolled user.
+
+    Reuses the same recognizers and thresholds as login, so a sample that would
+    log in as an existing user also blocks a second account. The index is empty
+    for the first user, so nobody is ever falsely blocked at first registration.
+    """
+    for image in face_images:
+        face = faces.detect_face(image)
+        if face is not None and faces.identify_face(face) is not None:
+            return True
+    for clip in voice_clips:
+        if voices.identify_speaker(clip) is not None:
+            return True
+    return False
