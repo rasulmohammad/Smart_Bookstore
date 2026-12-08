@@ -11,6 +11,7 @@ The heavy model loads lazily through a `backend`, so this module imports with no
 ML libraries installed and the tests inject a fake backend.
 """
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from smart_bookstore.storage import JsonStore
@@ -18,6 +19,20 @@ from smart_bookstore.storage import JsonStore
 # Cosine similarity above which two clips are treated as the same speaker.
 # Tune on real data; 0.75 is a reasonable start for a d-vector encoder.
 VOICE_MATCH_THRESHOLD = 0.75
+
+
+@dataclass(frozen=True)
+class VoiceMatch:
+    """A detailed match result for the auth log.
+
+    `user_id` is the matched speaker, or None when nothing clears the
+    threshold. `best_score` and `runner_up_score` are the top two cosine
+    similarities, so the auth log keeps the margin even on a rejection.
+    """
+
+    user_id: int | None
+    best_score: float
+    runner_up_score: float
 
 
 class VoiceBackend(Protocol):
@@ -39,20 +54,31 @@ class VoiceClassifier:
 
     def identify_speaker(self, audio: bytes) -> int | None:
         """Match a clip to an enrolled user, or None if none is close enough."""
+        return self._match(audio).user_id
+
+    def _match(self, audio: bytes) -> VoiceMatch:
+        """Identify a speaker and keep the scores and runner-up for the auth log.
+
+        `identify_speaker` is a thin wrapper over this; `login` uses the full
+        result so each decision record carries the scores and the margin.
+        """
         index = self._store.read("voice_index", default=[])
         if not index:
-            return None
+            return VoiceMatch(user_id=None, best_score=0.0, runner_up_score=0.0)
         vector = self.extract_features(audio)
         best_user: int | None = None
         best_score = 0.0
+        runner_up_score = 0.0
         for entry in index:
             score = _cosine(vector, entry["vector"])
             if score > best_score:
+                runner_up_score = best_score
                 best_score = score
                 best_user = entry["user_id"]
-        if best_user is None or best_score < VOICE_MATCH_THRESHOLD:
-            return None
-        return best_user
+            elif score > runner_up_score:
+                runner_up_score = score
+        user_id = best_user if best_score >= VOICE_MATCH_THRESHOLD else None
+        return VoiceMatch(user_id=user_id, best_score=best_score, runner_up_score=runner_up_score)
 
     def train_model(self, samples: list[tuple[int, bytes]]) -> bool:
         """Build the embedding index for the given users (no network training).

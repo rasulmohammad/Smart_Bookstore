@@ -82,8 +82,12 @@ changes their own folder:
 
 ## 4. Decisions already made
 
-- **Login:** face **and** voice must both match the same user. If the camera or microphone
-  is not available, the remaining method alone is used (UC-01).
+- **Login:** face **and** voice must both match the same user. Both are **mandatory** in the
+  GUI: registration and login both run photo -> voice -> processing, and a step the user
+  cannot skip. If the camera or microphone is not available, the step blocks and the flow
+  cannot complete (no face-only or voice-only fallback). This supersedes the earlier UC-01
+  "use the remaining method alone" rule; UC-01's use-case text still needs the same update.
+  `BiometricAuth.login` still accepts a single biometric; the controller/GUI enforce "both".
 - **Reinstatement:** balance must be **positive (> $0)**. Matches the project description.
   The Phase 1 SRS said >= $0. Reinstatement is **manual**: an SU restores the account via
   `AccountManager.reinstate_user`. A deposit that lifts a suspended user above $0 does
@@ -154,7 +158,14 @@ pytest
 ```
 
 Run the app: **TODO.** The pywebview entry point is not built yet. When it exists it will be
-`uv run python -m smart_bookstore`. Update this line when you add it.
+`uv run python -m smart_bookstore`. Update this line when you add it. The standalone auth demo
+runs today: `uv run python -m smart_bookstore.auth.app`.
+
+Biometric login/registration needs the model and device extras:
+`uv sync --extra face --extra voice`. The `voice` extra also installs `sounddevice` for mic
+capture; on macOS its wheel bundles PortAudio, so no separate PortAudio install is needed
+(Linux may need `libportaudio2` from the system package manager). Without a camera or mic,
+login and registration degrade to whichever biometric is available (UC-01).
 
 Add a runtime dependency (for example `pywebview`) to `pyproject.toml` only when your
 subsystem needs it, then run `uv sync`.
