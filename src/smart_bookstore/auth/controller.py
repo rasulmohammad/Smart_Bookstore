@@ -33,6 +33,7 @@ os.environ.setdefault("OPENCV_AVFOUNDATION_SKIP_AUTH", "1")
 
 import cv2
 
+from smart_bookstore.auth.account_manager import AccountManager
 from smart_bookstore.auth.biometric_auth import BiometricAuth, Session
 from smart_bookstore.auth.faces import FaceRecognizer
 from smart_bookstore.auth.registration import register_account, username_exists
@@ -186,10 +187,26 @@ class AuthController:
             self._end_busy()
 
     def whoami(self) -> dict:
-        """Report the real session state. The frontend reconciles its UI to this."""
+        """Report the real session state. The frontend reconciles its UI to this.
+
+        Re-checks the logged-in user's current status first, so a suspension
+        applied mid-session (for example by S3 after an overdraft) takes effect
+        the next time the frontend calls this. If the account is no longer
+        Active, or no longer exists, the session is dropped and we report
+        unauthenticated.
+        """
         with self._state_lock:
             session = self._session
         if session is None:
+            return {"ok": True, "authenticated": False}
+
+        store = JsonStore(_DATA_DIR)
+        if AccountManager(store).check_status(session.user_id) != "Active":
+            with self._state_lock:
+                # Clear only if the same session is still live (no login/logout
+                # raced in between the status read and here).
+                if self._session is session:
+                    self._session = None
             return {"ok": True, "authenticated": False}
         return {
             "ok": True,

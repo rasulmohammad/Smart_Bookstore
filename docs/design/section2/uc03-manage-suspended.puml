@@ -31,7 +31,7 @@ else accounts exist
   GUI -> U : read balance
   alt balance > $0
     SU -> GUI : click "Reinstate Account"
-    GUI -> AM : reinstate_user(user_id)
+    GUI -> AM : reinstate_user(user_id, SU)
     AM -> U : status = Active, warnings = 0\nSuspension.reinstated_at = now, reinstated_by = SU
     AM --> GUI : reinstated
     GUI --> SU : account active, user can log in

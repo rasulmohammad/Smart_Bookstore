@@ -40,10 +40,11 @@ class AccountManager:
             self._open_suspension(user_id, reason)
         return True
 
-    def reinstate_user(self, user_id: int) -> bool:
+    def reinstate_user(self, user_id: int, by_user_id: int) -> bool:
         """Restore a suspended account whose balance is above $0 (SU action).
 
-        Resets warnings to 0 and closes the open Suspension record. Returns False
+        Records `by_user_id` (the SU performing the action) on the Suspension
+        record, resets warnings to 0, and closes the open record. Returns False
         if the user is unknown, not suspended, or the balance is not positive.
         """
         users = self._store.read("users", default=[])
@@ -56,7 +57,7 @@ class AccountManager:
         user["status"] = "Active"
         user["warnings"] = 0
         self._store.write("users", users)
-        self._close_suspension(user_id)
+        self._close_suspension(user_id, by_user_id)
         return True
 
     def add_warning(self, user_id: int) -> bool:
@@ -110,7 +111,7 @@ class AccountManager:
                 "reason": reason,
                 "suspended_at": _now(),
                 "reinstated_at": None,
-                # Filled with the logged-in SU's id once the session slice lands.
+                # Set to the SU's id by reinstate_user when the account is restored.
                 "reinstated_by": None,
             }
         )
@@ -125,12 +126,13 @@ class AccountManager:
         rec["reason"] = f"{rec['reason']}; {reason}"
         self._store.write("suspensions", records)
 
-    def _close_suspension(self, user_id: int) -> None:
+    def _close_suspension(self, user_id: int, by_user_id: int) -> None:
         records = self._store.read("suspensions", default=[])
         rec = self._open_record(records, user_id)
         if rec is None:
             return
         rec["reinstated_at"] = _now()
+        rec["reinstated_by"] = by_user_id
         self._store.write("suspensions", records)
 
     @staticmethod

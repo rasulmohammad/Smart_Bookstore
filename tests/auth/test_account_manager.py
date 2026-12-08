@@ -76,17 +76,17 @@ def test_re_suspend_appends_reason_to_open_record(store):
 
 def test_reinstate_unknown_user_returns_false(store):
     store.write("users", [_user()])
-    assert AccountManager(store).reinstate_user(99) is False
+    assert AccountManager(store).reinstate_user(99, by_user_id=42) is False
 
 
 def test_reinstate_active_user_returns_false(store):
     store.write("users", [_user(status="Active", balance=100)])
-    assert AccountManager(store).reinstate_user(1) is False
+    assert AccountManager(store).reinstate_user(1, by_user_id=42) is False
 
 
 def test_reinstate_requires_positive_balance(store):
     store.write("users", [_user(status="Suspended", balance=0)])
-    assert AccountManager(store).reinstate_user(1) is False
+    assert AccountManager(store).reinstate_user(1, by_user_id=42) is False
 
 
 def test_reinstate_restores_account_and_closes_record(store):
@@ -94,7 +94,7 @@ def test_reinstate_restores_account_and_closes_record(store):
     mgr = AccountManager(store)
     mgr.suspend_user(1, "spam")
 
-    assert mgr.reinstate_user(1) is True
+    assert mgr.reinstate_user(1, by_user_id=42) is True
 
     user = store.read("users")[0]
     assert user["status"] == "Active"
@@ -102,6 +102,7 @@ def test_reinstate_restores_account_and_closes_record(store):
 
     rec = store.read("suspensions")[0]
     assert rec["reinstated_at"] is not None
+    assert rec["reinstated_by"] == 42
 
 
 # add_warning

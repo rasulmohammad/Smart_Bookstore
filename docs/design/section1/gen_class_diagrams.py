@@ -28,7 +28,7 @@ CLASSES = {
     "BiometricAuth": ("S1", ["login(face_image, voice_clip)", "enroll_user(user_id, samples)", "create_session(user)"]),
     "FaceRecognizer": ("S1", ["detect_face(image)", "identify_face(face)", "train_model(samples)"]),
     "VoiceClassifier": ("S1", ["extract_features(audio)", "identify_speaker(audio)", "train_model(samples)"]),
-    "AccountManager": ("S1", ["check_status(user_id)", "suspend_user(user_id, reason)", "reinstate_user(user_id)", "add_warning(user_id)", "demote_user(user_id)"]),
+    "AccountManager": ("S1", ["check_status(user_id)", "suspend_user(user_id, reason)", "reinstate_user(user_id, by_user_id)", "add_warning(user_id)", "demote_user(user_id)"]),
     "TierPolicy": ("S1", ["check_upgrade(user_id)", "promote_to_vip(user_id)"]),
     # ---- S2 Thierno ----
     "RecommendationEngine": ("S2", ["get_top3(user)", "global_top3()", "personal_top3(user_id)"]),
