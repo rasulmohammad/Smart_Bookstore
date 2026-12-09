@@ -14,6 +14,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# Import S1's classes from their submodules, not the `auth` package, so S3 does
+# not pull in the GUI controller's `cv2` dependency.
+from smart_bookstore.auth.account_manager import AccountManager
+from smart_bookstore.auth.tier_policy import TierPolicy
 from smart_bookstore.storage import JsonStore
 from smart_bookstore.transactions.deposit_service import DepositService
 from smart_bookstore.transactions.finance_report import FinanceReport
@@ -31,31 +35,17 @@ CUSTOMER_ROLES = ("RC", "VC")
 Result = dict[str, Any]
 
 
-class _UnwiredAccounts(AccountManagerLike, TierPolicyLike):
-    """Stand-in until S1's AccountManager and TierPolicy exist.
-
-    It marks a user Suspended in users.json and never promotes anyone.
-    """
-
-    def __init__(self, store: JsonStore):
-        self._store = store
-
-    def suspend_user(self, user_id: int, reason: str) -> bool:
-        users: list[dict[str, Any]] = self._store.read("users", default=[])
-        for user in users:
-            if user["user_id"] == user_id:
-                user["status"] = "Suspended"
-                self._store.write("users", users)
-                return True
-        return False
-
-    @staticmethod
-    def check_upgrade(user_id: int) -> bool:
-        return False
-
-
 def _fail(message: str) -> Result:
     return {"ok": False, "error": message}
+
+
+def _describe(entry_type: str, title: str | None) -> str:
+    """Return the text shown for a ledger entry in the history table."""
+    if entry_type == "deposit":
+        return "Deposit"
+    if entry_type == "fine":
+        return "Overdraft fine"
+    return f"Purchase: {title}" if title else "Purchase"
 
 
 def _to_int(value: object) -> int | None:
@@ -100,14 +90,16 @@ class TransactionController:
         self._ledger = Ledger(self._store)
         self._deposits = DepositService(self._ledger)
         self._report = FinanceReport(self._ledger)
-        # TODO: pass S1's AccountManager and TierPolicy from AppApi once they exist.
-        unwired = _UnwiredAccounts(self._store)
+        # Default to S1's real AccountManager and TierPolicy; callers (tests, the
+        # app bridge) may still inject their own. TierPolicy and the purchase flow
+        # share one OrderHistory.
+        orders = OrderHistory(self._store)
         self._service = TransactionService(
             self._store,
             self._ledger,
-            OrderHistory(self._store),
-            account_manager if account_manager is not None else unwired,
-            tier_policy if tier_policy is not None else unwired,
+            orders,
+            account_manager if account_manager is not None else AccountManager(self._store),
+            tier_policy if tier_policy is not None else TierPolicy(self._store, orders),
         )
 
     @_safe
@@ -168,11 +160,22 @@ class TransactionController:
 
     @_safe
     def get_history(self, user_id: int | str) -> Result:
-        """Return the user's ledger entries, newest first."""
+        """Return the user's ledger entries, newest first, each with a `description`."""
         user_number = _to_int(user_id)
         if user_number is None:
             return _fail("Invalid user ID.")
-        entries = [e for e in self._ledger.get_entries() if e["user_id"] == user_number]
+
+        orders: list[dict[str, Any]] = self._store.read("orders", default=[])
+        books: list[dict[str, Any]] = self._store.read("books", default=[])
+        book_by_order = {o["order_id"]: o["book_id"] for o in orders}
+        title_by_book = {b["book_id"]: b["title"] for b in books}
+
+        entries = []
+        for entry in self._ledger.get_entries():
+            if entry["user_id"] != user_number:
+                continue
+            title = title_by_book.get(book_by_order.get(entry["order_id"]))
+            entries.append({**entry, "description": _describe(entry["type"], title)})
         return {"ok": True, "entries": list(reversed(entries))}
 
     @_safe

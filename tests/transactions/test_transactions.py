@@ -7,8 +7,13 @@ Run from the project root:
     uv run pytest tests/transactions/test_transactions.py -v
 """
 
+import re
+from pathlib import Path
+
 import pytest
 
+from smart_bookstore.auth.view import REGISTRATION_HTML
+from smart_bookstore.catalog.view import CATALOG_HTML
 from smart_bookstore.storage import JsonStore
 from smart_bookstore.transactions import (
     DepositService,
@@ -18,6 +23,9 @@ from smart_bookstore.transactions import (
     TransactionService,
 )
 from smart_bookstore.transactions.controller import TransactionController
+from smart_bookstore.transactions.view import BALANCE_HTML
+
+SRC = Path(__file__).resolve().parents[2] / "src" / "smart_bookstore"
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -609,7 +617,7 @@ def test_controller_overdraft_purchase_succeeds_and_suspends(controller_env):
     assert accounts.suspended == [(1, "negative balance")]
 
 
-def test_controller_default_stand_in_marks_user_suspended_in_users_json(tmp_path):
+def test_controller_default_wiring_marks_user_suspended_in_users_json(tmp_path):
     store = JsonStore(tmp_path)
     store.write("users", [make_user(1, balance=0)])
     store.write("books", [make_book()])
@@ -666,7 +674,7 @@ def test_end_to_end_overdraft_then_deposit_then_report(tmp_path):
     store = JsonStore(tmp_path)
     store.write("users", [make_user(1, balance=1500), make_user(3, "SU")])
     store.write("books", [make_book(price_cents=2000, stock=3)])
-    controller = TransactionController(tmp_path)  # uses the built-in S1 stand-ins
+    controller = TransactionController(tmp_path)  # uses the real S1 AccountManager and TierPolicy
 
     purchase = controller.purchase(1, 10)
     assert purchase["ok"] is True
@@ -686,3 +694,46 @@ def test_end_to_end_overdraft_then_deposit_then_report(tmp_path):
         ("purchase", -2000),
     ]
     assert controller.finance_summary(3) == {"ok": True, "revenue_cents": 2000, "fines_cents": 100}
+
+
+def test_controller_get_history_describes_each_entry(tmp_path):
+    store = JsonStore(tmp_path)
+    store.write("users", [make_user(1, balance=0)])
+    store.write("books", [make_book()])
+    controller = TransactionController(tmp_path)
+    controller.deposit(1, 500)
+    controller.purchase(1, 10)  # costs 2000, so it overdrafts: a purchase plus a fine
+
+    descriptions = [e["description"] for e in controller.get_history(1)["entries"]]
+
+    assert descriptions == ["Overdraft fine", "Purchase: Dune", "Deposit"]
+
+
+# ---------------------------------------------------------------------------
+# UI contract: the balance screen hooks into files owned by other subsystems
+# ---------------------------------------------------------------------------
+
+
+def test_view_only_calls_controller_methods_that_exist():
+    called = set(re.findall(r"callTxn\('(\w+)'", BALANCE_HTML))
+
+    assert called == {"get_balance", "deposit", "purchase", "get_history", "finance_summary"}
+    assert all(callable(getattr(TransactionController, name)) for name in called)
+
+
+def test_view_shell_has_the_two_elements_the_balance_screen_replaces():
+    assert 'id="balance-nav"' in REGISTRATION_HTML
+    assert 'id="home-deposit"' in REGISTRATION_HTML
+
+
+def test_view_catalog_dialog_exposes_the_book_id_for_purchases():
+    assert 'id="catalog-details"' in CATALOG_HTML
+    assert "details.dataset.bookId" in CATALOG_HTML
+
+
+def test_app_mounts_the_balance_screen_after_the_catalog_and_registers_txn():
+    main = (SRC / "__main__.py").read_text(encoding="utf-8")
+    api = (SRC / "app_api.py").read_text(encoding="utf-8")
+
+    assert main.index("{CATALOG_HTML}") < main.index("{BALANCE_HTML}")
+    assert "self.txn = TransactionController()" in api
