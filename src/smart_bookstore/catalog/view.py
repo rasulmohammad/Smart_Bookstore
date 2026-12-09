@@ -206,6 +206,7 @@ CATALOG_HTML = r"""
       el('catalog-detail-stock').textContent = book.stock > 0
         ? book.stock + ' in stock' : 'Out of stock';
       detailTrigger = button;
+      details.dataset.bookId = String(book.book_id);
       details.showModal();
     }
 

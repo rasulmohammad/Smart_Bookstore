@@ -11,8 +11,9 @@ import webview
 from smart_bookstore.app_api import AppApi
 from smart_bookstore.auth.view import REGISTRATION_HTML
 from smart_bookstore.catalog.view import CATALOG_HTML
+from smart_bookstore.transactions.view import BALANCE_HTML
 
-APP_HTML = REGISTRATION_HTML.replace("</body>", f"{CATALOG_HTML}\n</body>", 1)
+APP_HTML = REGISTRATION_HTML.replace("</body>", f"{CATALOG_HTML}\n{BALANCE_HTML}\n</body>", 1)
 
 
 def main() -> None:
