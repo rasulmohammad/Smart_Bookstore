@@ -79,6 +79,7 @@ changes their own folder:
 | RagAssistant (S5) | `FinanceReport.build_summary(period)` (S3) | SU financial questions only |
 | InventoryManager (S5) | `BrowseTracker.least_viewed(n)` (S2) | Find rarely viewed books to prune |
 | InventoryManager (S5) | `OrderListPolicy.get_to_order()` (S4) | Do not prune books on the to-order list |
+| AuthController (S1) | `TransactionController.deposit(user_id, amount_cents)` (S3), injected by `AppApi` | A suspended user deposits (UC-08) |
 
 ## 4. Decisions already made
 
@@ -95,6 +96,8 @@ changes their own folder:
   (**event A**), the system raises a **notification** so an SU can see it and act, rather
   than it being silent. The deposit flow (S3) raises the notification; S1 does the
   reinstatement.
+- **Suspended sign-in:** a suspended user can sign in, but only to a deposit-only screen
+  (UC-08). The session has no browse, purchase or review rights.
 - **Demotion:** a VC who is demoted to RC **cannot be promoted again automatically** (the
   `demoted` flag on User). May become less strict later.
 - **VIP rule:** more than 3 purchases or more than $200 spent. VC gets 10% off.

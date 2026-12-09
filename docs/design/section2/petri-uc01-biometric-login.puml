@@ -27,7 +27,7 @@ digraph UC01 {
   node [shape=doublecircle, width=1.15];
   END_VS   [label="Visitor\nsession\n(VS)"];
   END_DASH [label="Role\ndashboard\n(RC/VC/SU)", fillcolor="#E8F5E9"];
-  END_SUSP [label="Login\nblocked\n(UC-02)", color="#a61b1b", fillcolor="#FDECEA"];
+  END_SUSP [label="Deposit\nonly\n(UC-08)", color="#a61b1b", fillcolor="#FDECEA"];
   END_CXL  [label="Login\ncancelled", color="#a61b1b"];
 
   // ---------- transitions ----------

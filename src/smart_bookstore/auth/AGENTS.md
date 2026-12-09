@@ -61,7 +61,8 @@ BiometricAuth
 login(face_image, voice_clip)
 Input: face_image (image or None), voice_clip (audio or None)
 Output: session object if login succeeds, otherwise an error message (string)
-Function: logs a user in with face and voice, then checks that the account is active.
+Function: logs a user in with face and voice. A suspended account gets a restricted
+session that can only deposit.
 Pseudo-code:
 if face_image is None and voice_clip is None:
     return "No camera or microphone found";
@@ -81,8 +82,6 @@ if voice_clip is not None:
 if face_id is not None and voice_id is not None and face_id != voice_id:
     return "Identity mismatch, please try again";
 user_id = face_id if face_id is not None else voice_id;
-if AccountManager.check_status(user_id) == "Suspended":
-    return suspension notice with the reason;
 Connect to database;
 user = get user with user_id;
 Close connection;
@@ -115,10 +114,15 @@ return true;
 create_session(user)
 Input: user (entity)
 Output: session object
-Function: starts a session and opens the dashboard for the user's role.
+Function: starts a session and opens the dashboard for the user's role, or the
+deposit-only screen if the account is suspended.
 Pseudo-code:
-session = new session with user_id = user.user_id, role = user.role, login_time = now;
-show dashboard for user.role (RC, VC, or SU);
+session = new session with user_id = user.user_id, role = user.role, login_time = now,
+    suspended = (user.status == "Suspended");
+if session.suspended:
+    show the deposit-only screen with the suspension reason;
+else:
+    show dashboard for user.role (RC, VC, or SU);
 return session;
 
 

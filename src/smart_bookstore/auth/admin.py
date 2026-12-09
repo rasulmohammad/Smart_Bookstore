@@ -1,4 +1,4 @@
-"""Admin CLI for the auth subsystem: delete an account by name.
+"""Admin CLI for the auth subsystem: delete an account, or make it a super-user.
 
 Dev/demo utility. Removes a user and every record that references them through
 the shared JsonStore, so after a delete that person no longer logs in and a demo
@@ -6,6 +6,10 @@ can start from scratch:
 
     uv run python -m smart_bookstore.auth.admin <name>
     uv run python -m smart_bookstore.auth.admin <name> --yes   # skip the prompt
+    uv run python -m smart_bookstore.auth.admin <name> --make-su
+
+Registration only creates Registered Customers, so `--make-su` is how the first
+super-user is set up. It takes effect at that person's next sign-in.
 
 The raw enrollment samples on disk (`face_samples/<id>`, `voice_samples/<id>`)
 are left in place on purpose, so the material to re-enroll from is not lost.
@@ -63,10 +67,23 @@ def delete_account(store: JsonStore, name: str) -> dict:
     return {"user_id": user_id, "removed": removed}
 
 
+def make_su(store: JsonStore, name: str) -> int:
+    """Give the account named `name` the SU role. Returns its user_id."""
+    target = (name or "").strip().casefold()
+    users = store.read("users", default=[])
+    user = next((u for u in users if u["name"].casefold() == target), None)
+    if user is None:
+        raise ValueError(f"no account named {name!r}")
+    user["role"] = "SU"
+    store.write("users", users)
+    return user["user_id"]
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Delete an auth account by name.")
-    parser.add_argument("name", help="the account username to delete")
+    parser = argparse.ArgumentParser(description="Manage an auth account by name.")
+    parser.add_argument("name", help="the account username")
     parser.add_argument("-y", "--yes", action="store_true", help="skip the confirmation prompt")
+    parser.add_argument("--make-su", action="store_true", help="make it a super-user, not delete")
     args = parser.parse_args(argv)
 
     store = JsonStore(_DATA_DIR)
@@ -77,10 +94,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if not args.yes:
-        reply = input(f"Delete account {match['name']!r} (id {match['user_id']})? [y/N] ")
+        action = "Make super-user" if args.make_su else "Delete account"
+        reply = input(f"{action} {match['name']!r} (id {match['user_id']})? [y/N] ")
         if reply.strip().lower() not in ("y", "yes"):
             print("Cancelled.")
             return 0
+
+    if args.make_su:
+        user_id = make_su(store, args.name)
+        print(f"Account id {user_id} is now a super-user. Sign in again to see the SU screens.")
+        return 0
 
     summary = delete_account(store, args.name)
     removed = summary["removed"]

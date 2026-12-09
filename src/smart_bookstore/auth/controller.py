@@ -29,6 +29,7 @@ import os
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 # Must be set before cv2 loads its AVFoundation backend. See the module docstring.
@@ -58,11 +59,15 @@ VOICE_SAMPLE_RATE = 16000
 # plus a few USB ones. Raise it if more simultaneous cameras must be supported.
 MAX_CAMERA_PROBE = 5
 
+_NOT_SU = {"ok": False, "error": "Sign in as a super-user to manage accounts."}
+
 
 class AuthController:
     """Auth subsystem logic: registration, face + voice login, and the live session."""
 
-    def __init__(self) -> None:
+    def __init__(self, deposit: Callable[[int, int], dict] | None = None) -> None:
+        # S3's deposit call, injected by AppApi (UC-08).
+        self._deposit = deposit
         self._name: str | None = None
         self._face: bytes | None = None
         self._voice: bytes | None = None
@@ -441,9 +446,11 @@ class AuthController:
 
         On success stores the session and returns {ok, user_id, role, name}. On
         failure returns {ok: False, error, kind}, where `kind` tells the frontend
-        how to recover: "no_camera" (no face held), "suspended" (needs a
-        super-user, no retry), "no_match" (retry), or "busy" (an attempt is
-        already running).
+        how to recover: "no_camera" (no face held), "no_match" (retry), or "busy"
+        (an attempt is already running).
+
+        A suspended account signs in to a restricted session and returns
+        {ok, suspended: True, name}: it can only deposit (UC-08).
         """
         if not self._begin_busy():
             return {
@@ -469,6 +476,8 @@ class AuthController:
                 return _login_error(result)
             with self._state_lock:
                 self._session = result
+            if result.suspended:
+                return {"ok": True, "suspended": True, "name": result.name}
             return {
                 "ok": True,
                 "user_id": result.user_id,
@@ -490,6 +499,10 @@ class AuthController:
         the next time the frontend calls this. If the account is no longer
         Active, or no longer exists, the session is dropped and we report
         unauthenticated.
+
+        A restricted (suspended) session is also reported as unauthenticated,
+        with `suspended: True`, and without a user_id or role, so no other
+        screen treats it as a signed-in user.
         """
         with self._state_lock:
             session = self._session
@@ -497,13 +510,23 @@ class AuthController:
             return {"ok": True, "authenticated": False}
 
         store = JsonStore(_DATA_DIR)
-        if AccountManager(store).check_status(session.user_id) != "Active":
+        expected = "Suspended" if session.suspended else "Active"
+        if AccountManager(store).check_status(session.user_id) != expected:
             with self._state_lock:
                 # Clear only if the same session is still live (no login/logout
                 # raced in between the status read and here).
                 if self._session is session:
                     self._session = None
             return {"ok": True, "authenticated": False}
+        if session.suspended:
+            return {
+                "ok": True,
+                "authenticated": False,
+                "suspended": True,
+                "name": session.name,
+                "balance": self._user_balance(store, session.user_id),
+                "reason": _open_suspensions(store).get(session.user_id, {}).get("reason"),
+            }
         return {
             "ok": True,
             "authenticated": True,
@@ -525,6 +548,67 @@ class AuthController:
         with self._state_lock:
             self._session = None
         return {"ok": True}
+
+    # --- suspended account: deposit only (UC-08) ---
+
+    def deposit_while_suspended(self, amount_cents: int) -> dict:
+        """Add money to the signed-in suspended account. Never takes a user id."""
+        with self._state_lock:
+            session = self._session
+        if (
+            self._deposit is None
+            or session is None
+            or not session.suspended
+            or AccountManager(JsonStore(_DATA_DIR)).check_status(session.user_id) != "Suspended"
+        ):
+            return {"ok": False, "error": "Sign in to a suspended account to deposit here."}
+        return self._deposit(session.user_id, amount_cents)
+
+    # --- super-user: suspended accounts (UC-03) ---
+
+    def list_suspended(self) -> dict:
+        """Every suspended account with its open reason, reinstatable first. SU only."""
+        store = JsonStore(_DATA_DIR)
+        if self._su_id(store) is None:
+            return dict(_NOT_SU)
+        open_records = _open_suspensions(store)
+        accounts = [
+            {
+                "user_id": u["user_id"],
+                "name": u["name"],
+                "balance": u["balance"],
+                "warnings": u["warnings"],
+                "reason": open_records.get(u["user_id"], {}).get("reason"),
+                "suspended_at": open_records.get(u["user_id"], {}).get("suspended_at"),
+            }
+            for u in store.read("users", default=[])
+            if u["status"] == "Suspended"
+        ]
+        accounts.sort(key=lambda a: a["balance"] <= 0)
+        return {"ok": True, "accounts": accounts}
+
+    def reinstate(self, user_id: int) -> dict:
+        """Reinstate a suspended account as the signed-in SU."""
+        store = JsonStore(_DATA_DIR)
+        su_id = self._su_id(store)
+        if su_id is None:
+            return dict(_NOT_SU)
+        if not AccountManager(store).reinstate_user(user_id, su_id):
+            return {
+                "ok": False,
+                "error": "Not reinstated. The account must be suspended with a balance above $0.",
+            }
+        return {"ok": True}
+
+    def _su_id(self, store: JsonStore) -> int | None:
+        """The signed-in super-user's id, or None. The page's own role is never trusted."""
+        with self._state_lock:
+            session = self._session
+        if session is None or session.role != "SU":
+            return None
+        if AccountManager(store).check_status(session.user_id) != "Active":
+            return None
+        return session.user_id
 
     def shutdown(self) -> None:
         """Release the devices and drop the session. Hooked to the window close."""
@@ -676,6 +760,12 @@ class AuthController:
         self._close_mic_stream()
 
 
+def _open_suspensions(store: JsonStore) -> dict[int, dict]:
+    """The unresolved Suspension record of each user who has one, by user_id."""
+    records = store.read("suspensions", default=[])
+    return {r["user_id"]: r for r in records if r["reinstated_at"] is None}
+
+
 def _probe_camera(index: int) -> tuple[bool, bool]:
     """Try to open one camera index. Returns (opened, read_one_frame).
 
@@ -743,9 +833,7 @@ def _mic_usable(sd, index: int) -> bool:
 
 def _login_error(message: str) -> dict:
     """Classify a BiometricAuth.login error string into a recovery `kind`."""
-    if message.startswith("Account suspended"):
-        kind = "suspended"
-    elif message == "No camera or microphone found":
+    if message == "No camera or microphone found":
         kind = "no_camera"
     else:
         kind = "no_match"

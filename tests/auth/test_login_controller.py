@@ -11,6 +11,7 @@ import pytest
 from smart_bookstore.auth import controller
 from smart_bookstore.auth.biometric_auth import Session
 from smart_bookstore.storage import JsonStore
+from smart_bookstore.transactions.controller import TransactionController
 
 
 @pytest.fixture
@@ -74,16 +75,70 @@ def test_failed_recognition_is_retryable_and_keeps_no_session(has_frame, monkeyp
     assert has_frame.whoami()["authenticated"] is False
 
 
-def test_suspended_account_is_not_retryable(has_frame, monkeypatch):
-    monkeypatch.setattr(
-        has_frame, "_authenticate", lambda image, voice=None: "Account suspended: spam"
+def _suspended_login(tmp_path, monkeypatch, balance=0):
+    """A controller signed in to a suspended account, with S3's real deposit wired in."""
+    store = JsonStore(tmp_path)
+    store.write(
+        "users",
+        [{"user_id": 1, "status": "Suspended", "role": "RC", "balance": balance}],
     )
+    store.write("suspensions", [{"user_id": 1, "reason": "spam", "reinstated_at": None}])
+    api = controller.AuthController(deposit=TransactionController(tmp_path).deposit)
+    api._face, api._voice = b"face-bytes", b"voice-bytes"
+    session = Session(1, "RC", "t", name="Ada", suspended=True)
+    monkeypatch.setattr(api, "_authenticate", lambda image, voice=None: session)
+    return api, api.login_from_samples()
 
-    res = has_frame.login_from_samples()
 
-    assert res["ok"] is False
-    assert res["kind"] == "suspended"
-    assert res["error"] == "Account suspended: spam"
+def test_suspended_login_succeeds_without_giving_out_the_user(api, tmp_path, monkeypatch):
+    suspended, res = _suspended_login(tmp_path, monkeypatch, balance=-100)
+
+    assert res == {"ok": True, "suspended": True, "name": "Ada"}
+    # Not "authenticated", and no user_id or role: other screens treat it as signed out.
+    assert suspended.whoami() == {
+        "ok": True,
+        "authenticated": False,
+        "suspended": True,
+        "name": "Ada",
+        "balance": -100,
+        "reason": "spam",
+    }
+    assert suspended.list_suspended()["ok"] is False
+
+
+def test_suspended_deposit_credits_own_account_and_stays_suspended(api, tmp_path, monkeypatch):
+    suspended, _ = _suspended_login(tmp_path, monkeypatch, balance=-100)
+
+    res = suspended.deposit_while_suspended(500)
+
+    assert res == {"ok": True, "balance": 400, "status": "Suspended"}
+    assert JsonStore(tmp_path).read("users")[0]["balance"] == 400
+    assert suspended.whoami()["balance"] == 400
+
+
+def test_suspended_deposit_rejects_a_zero_amount(api, tmp_path, monkeypatch):
+    suspended, _ = _suspended_login(tmp_path, monkeypatch)
+
+    assert suspended.deposit_while_suspended(0)["ok"] is False
+    assert suspended.whoami()["balance"] == 0
+
+
+def test_deposit_here_needs_a_suspended_sign_in(has_frame, tmp_path, monkeypatch):
+    assert has_frame.deposit_while_suspended(500)["ok"] is False  # signed out
+
+    _seed_user(tmp_path, user_id=1, status="Active", role="RC")
+    monkeypatch.setattr(has_frame, "_authenticate", lambda image, voice=None: Session(1, "RC", "t"))
+    has_frame.login_from_samples()
+
+    assert has_frame.deposit_while_suspended(500)["ok"] is False  # active account
+
+
+def test_restricted_session_ends_once_reinstated(api, tmp_path, monkeypatch):
+    suspended, _ = _suspended_login(tmp_path, monkeypatch)
+    _seed_user(tmp_path, user_id=1, status="Active", role="RC")
+
+    assert suspended.whoami() == {"ok": True, "authenticated": False}
+    assert suspended.deposit_while_suspended(500)["ok"] is False
 
 
 def test_login_without_face_reports_no_camera_and_skips_recognition(api, monkeypatch):

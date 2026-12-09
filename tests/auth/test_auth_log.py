@@ -130,7 +130,7 @@ def test_suspended_user_writes_account_suspended(store, tmp_path):
         ],
     )
     result = _auth(store, tmp_path).login(b"alice-face", None)
-    assert result == "Account suspended: spam"
+    assert result.suspended is True
 
     rec = store.read("auth_log")[0]
     assert rec["outcome"] == AuthOutcome.ACCOUNT_SUSPENDED
