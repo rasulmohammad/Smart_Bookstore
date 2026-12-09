@@ -1,6 +1,6 @@
 """Read and search the local book catalog."""
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from smart_bookstore.storage import JsonStore
 
@@ -17,6 +17,7 @@ class Book(TypedDict):
     stock: int
     cover_path: str | None
     avg_rating: float | None
+    is_active: NotRequired[bool]  # False after the SU removes the book; missing means active
 
 
 class SearchService:
@@ -31,7 +32,7 @@ class SearchService:
         author: str | None = None,
         year: int | None = None,
     ) -> list[Book]:
-        """Return books that match every supplied filter."""
+        """Return books that match every supplied filter, leaving out removed books."""
         category_filter = (category or "").strip().casefold()
         author_filter = (author or "").strip().casefold()
         books: list[Book] = self._store.read("books", default=[])
@@ -39,7 +40,8 @@ class SearchService:
         return [
             book
             for book in books
-            if (not category_filter or book["category"].strip().casefold() == category_filter)
+            if book.get("is_active", True) is not False
+            and (not category_filter or book["category"].strip().casefold() == category_filter)
             and (not author_filter or book["author"].strip().casefold() == author_filter)
             and (year is None or book["year"] == year)
         ]
