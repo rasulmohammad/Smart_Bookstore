@@ -30,6 +30,6 @@ class AppApi:
             current_user_id=lambda: self.auth.whoami().get("user_id"),
         )
         # Each owner wires their subsystem here, e.g.:
-        # self.txn = TransactionController()  # S3, Dair
+        self.txn = TransactionController()  # S3, Dair
         self.moderation = ModerationController()  # S4, Bryant
         # self.rag = RagController()  # S5, Rosina
