@@ -43,7 +43,8 @@ The entities below are owned by one subsystem but read or changed by others. Onl
 
 **S2 (Thierno)**
 - Book: added `is_active` so removed books do not break old records.
-- Added BookImage for the image index that 3.3 already describes (covers and internal figures).
+- BookImage describes covers and internal figures. The local JSON index registers image paths.
+  The app computes and caches embeddings in memory as it searches.
 
 **S3 (Dair)**
 - Order History is named Order. Added `price_paid_cents` and `ordered_at`. TierPolicy needs the amount spent for the $200 VIP rule.

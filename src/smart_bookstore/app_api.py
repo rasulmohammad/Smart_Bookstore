@@ -25,7 +25,8 @@ from smart_bookstore.transactions.controller import TransactionController
 
 class AppApi:
     def __init__(self) -> None:
-        self.auth = AuthController()  # S1, Rasul
+        # S1, Rasul. Gets only S3's deposit call, for suspended accounts (UC-08).
+        self.auth = AuthController(deposit=TransactionController().deposit)
         self.catalog = CatalogController(
             current_user_id=lambda: self.auth.whoami().get("user_id"),
         )

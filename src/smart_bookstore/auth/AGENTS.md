@@ -10,7 +10,7 @@ shared rules and the cross-subsystem calls. Use these exact class and method nam
 | BiometricAuth | `login(face_image, voice_clip)`, `enroll_user(user_id, samples)`, `create_session(user)` |
 | FaceRecognizer | `detect_face(image)`, `identify_face(face)`, `train_model(samples)` |
 | VoiceClassifier | `extract_features(audio)`, `identify_speaker(audio)`, `train_model(samples)` |
-| AccountManager | `check_status(user_id)`, `suspend_user(user_id, reason)`, `reinstate_user(user_id)`, `add_warning(user_id)`, `demote_user(user_id)` |
+| AccountManager | `check_status(user_id)`, `suspend_user(user_id, reason)`, `reinstate_user(user_id, by_user_id)`, `add_warning(user_id)`, `demote_user(user_id)` |
 | TierPolicy | `check_upgrade(user_id)`, `promote_to_vip(user_id)` |
 
 ## What S1 gives other subsystems
@@ -21,7 +21,7 @@ If you call an S1 method, this is what it does and returns.
 |---|---|---|
 | `AccountManager.check_status(user_id)` | `"Active"`, `"Suspended"`, or None | Reads the account status |
 | `AccountManager.suspend_user(user_id, reason)` | bool | Sets status to Suspended and creates a Suspension record. If already suspended, adds the reason to the open record. Ends the user's session. |
-| `AccountManager.reinstate_user(user_id)` | bool | SU only. Works only if the balance is **above $0**. Sets status to Active and resets warnings to 0. |
+| `AccountManager.reinstate_user(user_id, by_user_id)` | bool | SU only, **manual**. Works only if the balance is **above $0**. Sets status to Active, resets warnings to 0, and records `by_user_id` (the SU) on the Suspension record as `reinstated_by`. A deposit that lifts a suspended user above $0 does **not** auto-reinstate; it raises a notification (event A) so an SU can act. See root AGENTS.md Section 4. |
 | `AccountManager.add_warning(user_id)` | bool | Adds 1 warning. A **VC is demoted** to RC. An **RC with more than 2 warnings is suspended**. S4 does not need to suspend or demote anyone itself. |
 | `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
 | `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
@@ -37,13 +37,32 @@ suspended_at, reinstated_at, reinstated_by).
 Full text as it goes in the report. Use it as an example of the Section 4 format (see
 `docs/REPORT-STYLE.md`) and as the exact behavior of the S1 methods you call.
 
+**Implementation note.** Both face and voice are **pretrained inference, no training**
+(team decision, issue #5): MTCNN + facenet for face, a text-independent speaker encoder
+(Resemblyzer) for voice. `login` matches **face and voice** and both must identify the
+same user when both are supplied; if one device is missing, the available method alone is
+used (UC-01). Voice is **text-independent**: the user may say anything. The models load
+lazily behind a backend, so the package imports without the ML libraries; tests inject
+fakes. Real runs need the extras: `uv sync --extra face --extra voice`.
+
+Wired: the GUI captures a voice clip. `AuthController` records a short fixed-length clip
+(`VOICE_CLIP_SECONDS`) with `sounddevice`, writes it to WAV bytes with `soundfile`, and
+passes it to `login`/`enroll_user`. In the GUI a voice recording is **mandatory**: both
+registration and login run photo -> voice -> processing, and the user cannot continue past
+the voice step without a clip. If no microphone (or the `voice` extra) is present the
+recorder returns None, so the step blocks and the flow cannot complete (team decision, no
+face-only fallback; see root AGENTS.md Section 4). `BiometricAuth.login` itself still accepts
+a missing clip; the controller/GUI enforce the "both required" policy. Recording needs
+`uv sync --extra voice`; on macOS the `sounddevice` wheel bundles PortAudio (no system install).
+
 ```
 BiometricAuth
 
 login(face_image, voice_clip)
 Input: face_image (image or None), voice_clip (audio or None)
 Output: session object if login succeeds, otherwise an error message (string)
-Function: logs a user in with face and voice, then checks that the account is active.
+Function: logs a user in with face and voice. A suspended account gets a restricted
+session that can only deposit.
 Pseudo-code:
 if face_image is None and voice_clip is None:
     return "No camera or microphone found";
@@ -63,8 +82,6 @@ if voice_clip is not None:
 if face_id is not None and voice_id is not None and face_id != voice_id:
     return "Identity mismatch, please try again";
 user_id = face_id if face_id is not None else voice_id;
-if AccountManager.check_status(user_id) == "Suspended":
-    return suspension notice with the reason;
 Connect to database;
 user = get user with user_id;
 Close connection;
@@ -97,97 +114,108 @@ return true;
 create_session(user)
 Input: user (entity)
 Output: session object
-Function: starts a session and opens the dashboard for the user's role.
+Function: starts a session and opens the dashboard for the user's role, or the
+deposit-only screen if the account is suspended.
 Pseudo-code:
-session = new session with user_id = user.user_id, role = user.role, login_time = now;
-show dashboard for user.role (RC, VC, or SU);
+session = new session with user_id = user.user_id, role = user.role, login_time = now,
+    suspended = (user.status == "Suspended");
+if session.suspended:
+    show the deposit-only screen with the suspension reason;
+else:
+    show dashboard for user.role (RC, VC, or SU);
 return session;
 
 
 FaceRecognizer
 
+Pretrained inference, no model training (team decision, issue #5). MTCNN finds
+and crops the face; facenet-pytorch (InceptionResnetV1, vggface2) turns a crop
+into an embedding vector; a new face is matched to an enrolled user by cosine
+similarity over the vectors saved in face_index.json. "train_model" builds that
+vector index; it does not train a network.
+
 detect_face(image)
 Input: image (webcam frame)
 Output: cropped face image, or None if no face is found
-Function: finds the face in a webcam frame with YOLOv8.
+Function: finds and crops the face with MTCNN.
 Pseudo-code:
-boxes = YOLOv8 face detector finds faces in image;
-if boxes is empty:
+box = MTCNN detects the largest face in image;
+if box is None:
     return None;
-best = box in boxes with the highest confidence;
-if best.confidence < DETECT_THRESHOLD:
-    return None;
-return image cropped to best;
+return image cropped to box;
 
 identify_face(face)
 Input: face (cropped face image)
 Output: user_id (int), or None if no enrolled user matches
-Function: matches a face to an enrolled user.
+Function: matches a face to an enrolled user by embedding similarity.
 Pseudo-code:
-load trained face model from local file;
-scores = model predicts a score for each enrolled user;
-best = user_id with the highest score;
-if scores[best] < FACE_MATCH_THRESHOLD:
+index = read face_index (list of {user_id, vector});
+if index is empty:
     return None;
-return best;
+vector = facenet embedding of face;
+best = entry in index with the highest cosine similarity to vector;
+if best.similarity < FACE_MATCH_THRESHOLD:
+    return None;
+return best.user_id;
 
 train_model(samples)
 Input: samples (list of (user_id, face image) pairs)
-Output: boolean, true if training succeeds
-Function: trains the face model on the enrollment samples.
+Output: boolean, true if at least one face was indexed
+Function: builds the embedding index for the given users (no network training).
 Pseudo-code:
-faces = empty list;
+if samples is empty:
+    return false;
+index = read face_index, dropping entries for the user_ids in samples;
 for (user_id, image) in samples:
     face = detect_face(image);
     if face is not None:
-        faces.append((face, user_id));
-if faces is empty:
+        append {user_id, vector = facenet embedding of face} to index;
+if nothing was added:
     return false;
-train YOLOv8 classification model on faces, with user_id as the label;
-save model to local file;
+save index to face_index;
 return true;
 
 
 VoiceClassifier
 
+Pretrained, text-independent inference, no model training. A pretrained speaker
+encoder (Resemblyzer d-vectors) turns any spoken clip into an embedding vector;
+a new clip is matched to an enrolled user by cosine similarity over the vectors
+saved in voice_index.json. "train_model" builds that vector index. The user may
+say anything; we match the voice, not the words.
+
 extract_features(audio)
 Input: audio (voice clip)
-Output: feature vector (list of float)
-Function: turns a voice clip into MFCC features with librosa.
+Output: speaker embedding vector (list of float)
+Function: turns a clip into its speaker embedding.
 Pseudo-code:
-signal = load audio with librosa at a fixed sample rate;
-signal = remove silence at the start and end of signal;
-mfcc = librosa MFCC values of signal for each frame;
-return average of mfcc over all frames;
+return speaker encoder embedding of audio;
 
 identify_speaker(audio)
 Input: audio (voice clip)
 Output: user_id (int), or None if no enrolled user matches
-Function: predicts which enrolled user is speaking.
+Function: matches a clip to an enrolled user by embedding similarity.
 Pseudo-code:
-features = extract_features(audio);
-load trained PyTorch classifier from local file;
-probs = classifier predicts a probability for each enrolled user from features;
-best = user_id with the highest probability;
-if probs[best] < VOICE_MATCH_THRESHOLD:
+index = read voice_index (list of {user_id, vector});
+if index is empty:
     return None;
-return best;
+vector = extract_features(audio);
+best = entry in index with the highest cosine similarity to vector;
+if best.similarity < VOICE_MATCH_THRESHOLD:
+    return None;
+return best.user_id;
 
 train_model(samples)
 Input: samples (list of (user_id, voice clip) pairs)
-Output: boolean, true if training succeeds
-Function: trains the voice classifier on the enrollment samples.
+Output: boolean, true if at least one clip was indexed
+Function: builds the embedding index for the given users (no network training).
 Pseudo-code:
-X = empty list;
-y = empty list;
-for (user_id, clip) in samples:
-    X.append(extract_features(clip));
-    y.append(user_id);
-if X is empty:
+if samples is empty:
     return false;
-for epoch in 1 to EPOCHS:
-    train classifier on X with labels y;
-save classifier to local file;
+index = read voice_index, dropping entries for the user_ids in samples;
+for (user_id, clip) in samples:
+    append {user_id, vector = extract_features(clip)} to index;
+save index to voice_index;
 return true;
 
 
@@ -226,8 +254,8 @@ Close connection;
 end the user's session if the user is logged in;
 return true;
 
-reinstate_user(user_id)
-Input: user_id (int)
+reinstate_user(user_id, by_user_id)
+Input: user_id (int), by_user_id (int, the logged-in SU)
 Output: boolean, true if the account is reinstated
 Function: lets the SU restore a suspended account with a positive balance.
 Pseudo-code:
@@ -243,7 +271,7 @@ user.status = "Active";
 user.warnings = 0;
 suspension = user's open Suspension record;
 suspension.reinstated_at = now;
-suspension.reinstated_by = user_id of the logged-in SU;
+suspension.reinstated_by = by_user_id;
 save user and suspension;
 Close connection;
 return true;

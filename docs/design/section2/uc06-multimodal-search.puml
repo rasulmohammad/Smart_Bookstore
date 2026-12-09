@@ -18,30 +18,35 @@ title UC-06  Multimodal Book Search & Filtering
 
 actor "User (VS/RC/VC/SU)" as U
 participant "CatalogView" as CV #607D8B
+participant "CatalogController\n(S2)" as CC #43A047
 participant "SearchService\n(S2)" as SS #43A047
 participant "ImageMatcher\n(S2)" as IM #43A047
 participant "BrowseTracker\n(S2)" as BT #43A047
 database "books.json\n+ image index" as DB
 
-U -> CV : filters, keywords, and/or an image
-CV -> SS : browse(category, author, year)
-CV -> SS : search_keywords(text)
-opt image supplied
-  CV -> SS : search_image(image)
+U -> CV : enter filters, keywords, and/or choose an image
+CV -> CC : search(text, category, author, year, image_data)
+alt image supplied
+  CC -> SS : search_image(image, text, category, author, year, k)
+  SS -> SS : keep books that match the supplied text and filters
   SS -> IM : embed_image(image)
-  IM -> DB : find_similar(vector, k)\n(covers and internal figures)
-  IM --> SS : books ranked by best image match
+  SS -> IM : find_similar(vector, k, books)
+  IM -> DB : resolve covers and internal figures for eligible books
+  IM --> SS : book IDs ranked by best image match
+else text and filters only
+  CC -> SS : search_keywords(text, category, author, year)
 end
-SS -> SS : keep books that satisfy all supplied inputs
-alt unreadable image
-  SS --> CV : error, keep filters and keywords
+alt unreadable image or unavailable image model
+  CC --> CV : show error and keep filters and keywords
 else no matches
-  SS --> CV : empty result, let user revise
+  CC --> CV : empty result, let user revise
 else results found
-  SS --> CV : result list
+  CC --> CV : result list
   CV --> U : show results
   opt user opens a book
-    CV -> BT : log_view(user_id, book_id)
+    CV -> CC : open_book(book_id)
+    CC -> BT : log_view(user_id, book_id)
+    CC --> CV : book details
   end
 end
 @enduml
