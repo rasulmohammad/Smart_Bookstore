@@ -1,6 +1,9 @@
+from base64 import b64encode
+
 import pytest
 
 from smart_bookstore.catalog.controller import CatalogController
+from smart_bookstore.catalog.image_matcher import ImageMatcher
 
 
 def test_search_combines_keywords_and_filters_without_recording_a_view(catalog_store):
@@ -56,3 +59,45 @@ def test_open_book_rejects_missing_or_invalid_books_without_recording_a_view(
     assert result["ok"] is False
     assert result["error"]
     assert catalog_store.read("browse_log", default=[]) == []
+
+
+def test_image_search_ranks_only_books_that_match_other_filters(catalog_store):
+    books = catalog_store.read("books")
+    for book in books:
+        if book["book_id"] in (5, 30):
+            book["cover_path"] = f"cover-{book['book_id']}.png"
+    catalog_store.write("books", books)
+    for name in ("cover-5", "cover-30", "figure-20"):
+        (catalog_store.data_dir / f"{name}.png").write_bytes(name.encode())
+    catalog_store.write(
+        "image_index",
+        [
+            {
+                "image_id": 1,
+                "book_id": 20,
+                "image_path": "figure-20.png",
+                "kind": "figure",
+            },
+        ],
+    )
+    vectors = {b"query": [1, 0], b"cover-5": [1, 0], b"cover-30": [0, 1], b"figure-20": [1, 1]}
+    matcher = ImageMatcher(catalog_store, encode_image=vectors.__getitem__)
+    controller = CatalogController(store=catalog_store, image_matcher=matcher)
+    image = "data:image/png;base64," + b64encode(b"query").decode()
+
+    result = controller.search(image_data=image)
+    assert result["ok"] is True
+    assert [book["book_id"] for book in result["books"]] == [5, 20, 30]
+
+    result = controller.search("missing", "mystery", "Example Author", 2020, image)
+    assert result["ok"] is True
+    assert [book["book_id"] for book in result["books"]] == [20]
+    assert catalog_store.read("browse_log", default=[]) == []
+
+
+def test_unreadable_upload_preserves_text_search(catalog_store):
+    controller = CatalogController(store=catalog_store)
+
+    result = controller.search("keys", image_data="data:image/png;base64,@@@@")
+    assert result == {"ok": False, "error": "The image upload could not be read."}
+    assert [book["book_id"] for book in controller.search("keys")["books"]] == [20]

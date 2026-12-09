@@ -37,6 +37,27 @@ they are installed. On macOS the `sounddevice` wheel bundles PortAudio; Linux ma
 need `libportaudio2` from the system package manager. Camera access is a one-time
 grant to the terminal running the app (see `src/smart_bookstore/auth/controller.py`).
 
+## Set up local image search
+
+Install the image extra with `uv sync --extra image`. Include `--extra face --extra
+voice` in the same command if you also use biometric login.
+
+Save the official [ViT-B-32 OpenCLIP checkpoint](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/blob/1a25a44/open_clip_model.safetensors)
+to `data/models/open_clip_model.safetensors`. The app loads this file on demand and
+can run image search offline.
+
+Use `cover_path` in `data/books.json` to index a cover. To index an internal figure,
+add its record to the `data/image_index.json` array. Paths are relative to `data/`.
+
+```json
+[
+  {"image_id": 1, "book_id": 101, "image_path": "figures/101-1.png", "kind": "figure"}
+]
+```
+
+Choose a picture in Browse and select **Search**. Image search ranks up to ten
+books by their closest cover or figure and applies any keywords and filters.
+
 ## Layout
 
 | Path | Contents | Owner |

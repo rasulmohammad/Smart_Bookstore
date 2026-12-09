@@ -56,7 +56,7 @@ title 1.2b  Catalog, Chat & Inventory (S2 + S5)
 class CatalogController <<S2>> {
   + top_picks(user)
   + categories()
-  + search(text, category, author, year)
+  + search(text, category, author, year, image_data)
   + open_book(book_id)
 }
 class RecommendationEngine <<S2>> {
@@ -67,11 +67,11 @@ class RecommendationEngine <<S2>> {
 class SearchService <<S2>> {
   + browse(category, author, year)
   + search_keywords(text, category, author, year)
-  + search_image(image)
+  + search_image(image, text, category, author, year, k)
 }
 class ImageMatcher <<S2>> {
   + embed_image(image)
-  + find_similar(vector, k)
+  + find_similar(vector, k, books)
 }
 class BrowseTracker <<S2>> {
   + log_view(user_id, book_id)

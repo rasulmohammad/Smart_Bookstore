@@ -17,7 +17,19 @@ CATALOG_HTML = r"""
       display: grid; gap: 6px; align-content: start;
       color: var(--ink-700); font-size: 13px; font-weight: 600;
     }
-    .catalog-query, .catalog-actions { grid-column: 1 / -1; }
+    .catalog-query, .catalog-image, .catalog-actions { grid-column: 1 / -1; }
+    .catalog-image { min-width: 0; margin: 0; border: 0; padding: 0; }
+    .catalog-image legend {
+      padding: 0; color: var(--ink-700); font-size: 13px; font-weight: 600;
+    }
+    .catalog-image-help, #catalog-image-name { color: var(--ink-600); font-size: 13px; }
+    #catalog-image-name { min-width: 0; overflow-wrap: anywhere; }
+    .catalog-image-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+    .catalog-image-controls label { display: inline-flex; align-items: center; font-size: 14px; }
+    #catalog-image {
+      position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%);
+    }
+    #catalog-image:focus-visible + label { outline: 2px solid var(--brand-500); outline-offset: 2px; }
     .catalog-form select {
       width: 100%; min-height: 47px; padding: 10px 12px; font: inherit; font-size: 15px;
       font-weight: 400; background: var(--card); color: var(--ink-900);
@@ -87,6 +99,21 @@ CATALOG_HTML = r"""
           Publication year
           <input id="catalog-year" name="year" type="number" step="1" inputmode="numeric">
         </label>
+        <fieldset class="catalog-image">
+          <legend>Image (optional)</legend>
+          <p id="catalog-image-help" class="catalog-image-help">
+            Choose a book cover or illustration up to 10 MB.
+          </p>
+          <div class="catalog-image-controls">
+            <input id="catalog-image" type="file" accept="image/*"
+                   aria-describedby="catalog-image-help">
+            <label for="catalog-image" class="btn btn-ghost">Choose image</label>
+            <span id="catalog-image-name" role="status">No image selected</span>
+            <button type="button" id="catalog-remove-image" class="link-btn hidden">
+              Remove image
+            </button>
+          </div>
+        </fieldset>
         <div class="catalog-actions">
           <button type="button" id="catalog-clear" class="btn btn-ghost">Clear filters</button>
           <button type="submit" class="btn btn-primary">Search</button>
@@ -139,6 +166,9 @@ CATALOG_HTML = r"""
     const category = el('catalog-category');
     const author = el('catalog-author');
     const year = el('catalog-year');
+    const image = el('catalog-image');
+    const imageName = el('catalog-image-name');
+    const removeImage = el('catalog-remove-image');
     const status = el('catalog-status');
     const error = el('catalog-error');
     const results = el('catalog-results');
@@ -192,6 +222,34 @@ CATALOG_HTML = r"""
       return card;
     }
 
+    function updateImageSelection() {
+      const file = image.files[0];
+      imageName.textContent = file ? file.name : 'No image selected';
+      removeImage.classList.toggle('hidden', !file);
+    }
+
+    function resetForm() {
+      form.reset();
+      updateImageSelection();
+    }
+
+    function readSearchImage(file) {
+      return new Promise((resolve, reject) => {
+        if (file.size > 10 * 1024 * 1024) {
+          reject(new Error('Choose an image no larger than 10 MB.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Could not read the selected image.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function isCurrentSearch(revision) {
+      return revision === searchRevision && !screen.classList.contains('hidden');
+    }
+
     async function search() {
       if (opening || details.open) return;
       const revision = ++searchRevision;
@@ -199,12 +257,24 @@ CATALOG_HTML = r"""
       const selectedCategory = category.value || null;
       const selectedAuthor = author.value.trim() || null;
       const selectedYear = year.value === '' ? null : year.valueAsNumber;
-      status.textContent = 'Searching…';
+      const file = image.files[0];
+      status.textContent = file ? 'Matching image…' : 'Searching…';
       error.textContent = '';
       results.replaceChildren();
       results.setAttribute('aria-busy', 'true');
-      const result = await callCatalog('search', keyword, selectedCategory, selectedAuthor, selectedYear);
-      if (revision !== searchRevision || screen.classList.contains('hidden')) return;
+      let result;
+      try {
+        const args = [keyword, selectedCategory, selectedAuthor, selectedYear];
+        if (file) {
+          const imageData = await readSearchImage(file);
+          if (!isCurrentSearch(revision)) return;
+          args.push(imageData);
+        }
+        result = await callCatalog('search', ...args);
+      } catch (readError) {
+        result = {ok: false, error: readError.message};
+      }
+      if (!isCurrentSearch(revision)) return;
       results.removeAttribute('aria-busy');
       if (!result?.ok || !Array.isArray(result.books)) {
         status.textContent = '';
@@ -215,9 +285,13 @@ CATALOG_HTML = r"""
         status.textContent = '0 books';
         const empty = document.createElement('p');
         empty.className = 'empty-state';
-        empty.textContent = keyword || selectedCategory || selectedAuthor || selectedYear !== null
-          ? 'No books match. Try different keywords or filters.'
-          : 'There are no books in the catalog yet.';
+        if (file) {
+          empty.textContent = 'No books match. Try a different image or adjust the filters.';
+        } else if (keyword || selectedCategory || selectedAuthor || selectedYear !== null) {
+          empty.textContent = 'No books match. Try different keywords or filters.';
+        } else {
+          empty.textContent = 'There are no books in the catalog yet.';
+        }
         results.append(empty);
         return;
       }
@@ -228,7 +302,7 @@ CATALOG_HTML = r"""
     async function openCatalog(guest) {
       if (opening || details.open) return;
       const revision = ++screenRevision;
-      form.reset();
+      resetForm();
       screen.toggleAttribute('data-guest', guest);
       back.textContent = guest ? 'Back to sign in' : 'Back to Home';
       show('screen-catalog');
@@ -260,8 +334,15 @@ CATALOG_HTML = r"""
       event.preventDefault();
       search();
     });
+    image.addEventListener('change', updateImageSelection);
+    removeImage.addEventListener('click', () => {
+      image.value = '';
+      updateImageSelection();
+      image.focus();
+      search();
+    });
     el('catalog-clear').addEventListener('click', () => {
-      form.reset();
+      resetForm();
       search();
     });
     details.addEventListener('close', () => {
