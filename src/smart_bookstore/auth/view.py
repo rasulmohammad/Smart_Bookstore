@@ -224,6 +224,7 @@ REGISTRATION_HTML = """
   .nav-link.disabled::after { content: "soon"; font-size: 9.5px; font-weight: 700; margin-left: 6px; color: var(--ink-400); background: #f1f5f9; padding: 1px 5px; border-radius: 999px; vertical-align: middle; }
   .nav-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
   .nav-user { display: flex; align-items: center; gap: 9px; }
+  .nav-right .btn { white-space: nowrap; }
   .nav-avatar {
     width: 34px; height: 34px; border-radius: 50%; background: var(--brand-grad); color: #fff;
     display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
@@ -300,6 +301,23 @@ REGISTRATION_HTML = """
   .empty-state .empty-title { font-weight: 700; color: var(--ink-700); font-size: 15px; margin-bottom: 4px; }
   .empty-state .empty-sub { font-size: 13.5px; }
 
+  /* ---- SU: suspended accounts ---- */
+  .nav-links button.nav-link { border: 0; background: transparent; font-family: inherit; }
+  body:has(#screen-su-accounts:not(.hidden)) #nav-su-accounts { background: #eff4ff; color: var(--brand-700); }
+  .su-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  #su-list { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+  .su-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm); padding: 18px 20px;
+  }
+  .su-name { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
+  .su-meta { font-size: 13.5px; color: var(--ink-500); overflow-wrap: anywhere; }
+  .su-action { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+  .su-action .btn-primary { width: auto; }
+  .su-hint { font-size: 12.5px; color: var(--ink-500); max-width: 230px; }
+  .su-hint.ok { color: var(--ok); font-weight: 600; }
+
   @media (max-width: 860px) {
     #auth-shell { flex-direction: column; }
     .brand-panel { flex: none; max-width: none; padding: 30px 28px; }
@@ -327,6 +345,7 @@ REGISTRATION_HTML = """
       <span id="catalog-nav-browse" class="nav-link disabled" title="Catalog browsing is not available in this build">Browse</span>
       <span class="nav-link disabled" title="The assistant is not available in this build">Assistant</span>
       <span class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
+      <button type="button" id="nav-su-accounts" class="nav-link hidden" onclick="openAccounts()">Accounts</button>
     </nav>
     <div class="nav-right">
       <div class="nav-user">
@@ -516,6 +535,18 @@ REGISTRATION_HTML = """
         <div id="categories" class="cat-row"></div>
       </div>
     </div>
+
+    <div id="screen-su-accounts" class="screen hidden">
+      <div class="home-inner" style="width:100%">
+        <div class="su-head">
+          <h1 class="home-greeting">Suspended accounts</h1>
+          <button type="button" class="link-btn" onclick="enterHome()">Back to Home</button>
+        </div>
+        <p class="home-sub">An account can be reinstated when its balance is above $0.</p>
+        <p id="su-status" class="status" role="status" style="max-width:none;text-align:left;margin-top:14px"></p>
+        <div id="su-list"></div>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -545,7 +576,10 @@ REGISTRATION_HTML = """
   function show(id) {
     for (const d of document.querySelectorAll('.screen')) d.classList.add('hidden');
     el(id).classList.remove('hidden');
-    document.body.dataset.view = (id === 'screen-dashboard') ? 'home' : 'auth';
+    const signedIn = (id === 'screen-dashboard' || id === 'screen-su-accounts');
+    document.body.dataset.view = signedIn ? 'home' : 'auth';
+    const homeLink = el('catalog-nav-home');
+    if (homeLink) homeLink.classList.toggle('active', id === 'screen-dashboard');
     updateStepper(id);
   }
 
@@ -1186,6 +1220,7 @@ REGISTRATION_HTML = """
     const badge = el('home-role-badge');
     badge.textContent = roleLabel(who.role);
     badge.classList.toggle('vip', who.role === 'VC');
+    el('nav-su-accounts').classList.toggle('hidden', who.role !== 'SU');
     el('home-balance').textContent = formatMoney(who.balance);
   }
 
@@ -1232,6 +1267,59 @@ REGISTRATION_HTML = """
     el('categories').innerHTML = cats.length
       ? cats.map((cat) => '<span class="cat-chip">' + escapeHtml(cat) + '</span>').join('')
       : '<span class="cat-chip" style="color:var(--ink-400)">No categories yet</span>';
+  }
+
+  // ---- SU: suspended accounts (UC-03) ----
+  async function openAccounts(message) {
+    show('screen-su-accounts');
+    const status = el('su-status');
+    const list = el('su-list');
+    status.classList.remove('error');
+    status.textContent = 'Loading\u2026';
+    list.replaceChildren();
+    const res = await callAuth('list_suspended');
+    if (!res.ok) {
+      status.classList.add('error');
+      status.textContent = res.error || 'Could not load accounts.';
+      return;
+    }
+    status.textContent = message || '';
+    if (!res.accounts.length) {
+      list.innerHTML = '<div class="empty-state"><div class="empty-title">No suspended accounts.</div></div>';
+      return;
+    }
+    for (const account of res.accounts) list.append(accountRow(account));
+  }
+
+  function accountRow(account) {
+    const eligible = account.balance > 0;
+    const since = account.suspended_at
+      ? ' \u00b7 since ' + new Date(account.suspended_at).toLocaleDateString() : '';
+    const row = document.createElement('div');
+    row.className = 'su-row';
+    row.innerHTML =
+      '<div>' +
+        '<div class="su-name">' + escapeHtml(account.name) + '</div>' +
+        '<div class="su-meta">' + escapeHtml(account.reason || 'No reason recorded') + since + '</div>' +
+        '<div class="su-meta">Balance ' + formatMoney(account.balance) +
+          ' \u00b7 Warnings ' + escapeHtml(account.warnings) + '</div>' +
+      '</div>' +
+      '<div class="su-action">' +
+        '<button type="button" class="btn btn-primary">Reinstate account</button>' +
+        '<div class="su-hint' + (eligible ? ' ok">Ready to reinstate'
+          : '">Cannot reinstate until a deposit brings the balance above $0') + '</div>' +
+      '</div>';
+    const button = row.querySelector('button');
+    button.disabled = !eligible;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const res = await callAuth('reinstate', account.user_id);
+      if (res.ok) { openAccounts(account.name + ' was reinstated and can sign in again.'); return; }
+      button.disabled = false;
+      el('su-status').classList.add('error');
+      el('su-status').textContent = res.error || 'Could not reinstate. Please try again.';
+    });
+    return row;
   }
 
   async function signOut() {

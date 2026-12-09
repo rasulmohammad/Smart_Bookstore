@@ -104,7 +104,18 @@ Note: the next registration reuses the lowest free id, so if you kept the sample
 folders from a deleted account, a new account may reuse that id and sit beside the
 old sample files. For a clean slate you can delete those folders by hand.
 
-## 7. Run the unit tests
+## 7. Try the super-user screen
+
+Register an account, then make it a super-user and sign in again:
+
+```sh
+uv run python -m smart_bookstore.auth.admin test1 --make-su
+```
+
+The navbar then shows **Accounts**, which lists suspended accounts. **Reinstate
+account** is enabled only when the account's balance is above $0.
+
+## 8. Run the unit tests
 
 No camera or mic needed: the tests inject fake face/voice backends.
 
