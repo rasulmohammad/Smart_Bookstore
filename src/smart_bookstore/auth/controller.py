@@ -372,8 +372,7 @@ class AuthController:
         if not _mic_usable(sd, index):
             return {
                 "ok": False,
-                "error": "This microphone could not be opened. It may be "
-                "disconnected or in use.",
+                "error": "This microphone could not be opened. It may be disconnected or in use.",
                 "kind": "unavailable",
             }
         # Point PortAudio's default input at the new device too, so no later
@@ -386,8 +385,7 @@ class AuthController:
         if not self._ensure_mic_stream():
             return {
                 "ok": False,
-                "error": "This microphone could not be opened. It may be "
-                "disconnected or in use.",
+                "error": "This microphone could not be opened. It may be disconnected or in use.",
                 "kind": "unavailable",
             }
         return {"ok": True, "index": index}
@@ -512,7 +510,15 @@ class AuthController:
             "user_id": session.user_id,
             "role": session.role,
             "name": session.name,
+            "balance": self._user_balance(store, session.user_id),
         }
+
+    def _user_balance(self, store: JsonStore, user_id: int) -> int:
+        """The user's current balance in cents, for the Home screen. 0 if not found."""
+        for user in store.read("users", default=[]):
+            if user.get("user_id") == user_id:
+                return user.get("balance", 0)
+        return 0
 
     def logout(self) -> dict:
         """End the current session. Safe to call when already signed out."""

@@ -209,3 +209,44 @@ subsystem needs it, then run `uv sync`.
   generator and the subsystem `AGENTS.md` together, so the report and the code still agree.
 - Don't change the `JsonStore` API without telling the team; all five subsystems depend on it.
 - Don't edit another member's subsystem folder without asking the owner.
+
+---
+
+## 10. Frontend design system (shared look and feel)
+
+The Login and Home screens use a shared visual language so every subsystem's screens
+look like one app. Reuse these classes and tokens instead of writing new one-off styles;
+new buttons, inputs, and cards then match automatically.
+
+- **Where it lives.** The CSS and markup are in `src/smart_bookstore/auth/view.py`
+  (`REGISTRATION_HTML`). The design tokens are CSS variables on `:root` at the top of the
+  `<style>` block. There is no separate stylesheet yet; when a second subsystem needs these
+  styles, lift the `<style>` block into a shared constant the team agrees on.
+- **Design tokens** (CSS variables, use these, don't hard-code colors):
+  `--brand-600`/`--brand-700` (blue), `--brand-grad` (hero/left-panel gradient), `--ink-900`
+  to `--ink-400` (text greys), `--line` (borders), `--bg`/`--card`, `--ok`/`--bad`/`--warn`,
+  `--radius`/`--radius-md`/`--radius-sm`, `--shadow-sm`/`--shadow-md`, `--font`.
+- **Buttons.** Base class `btn`, plus one variant: `btn-primary` (blue, full width),
+  `btn-ghost` (white outline, used for Back/secondary), `btn-soft` (light blue), `btn-white`
+  (on dark hero). `link-btn` is an inline text button. Stack buttons inside
+  `.auth-screen-buttons`; put two side by side with `.btn-row`. A disabled button means the
+  action is not wired yet (keep a `title` saying so).
+- **Inputs.** Style `<input>` directly (one shared rule, focus ring included).
+- **Cards and surfaces.** `.book-card` (recommendation card: `.book-cover`, `.book-body`,
+  `.book-title`, `.book-author`, `.book-meta` with `.book-rating`/`.book-tag`, `.book-foot`
+  with `.book-price`). `.cat-chip` for category pills. `.empty-state` for honest empty
+  sections. `.role-badge` (`.vip` modifier) for the role pill.
+- **Screen switching.** Each full screen is a `<section class="screen">` with a unique id.
+  `show(id)` hides every `.screen`, shows one, and sets `document.body.dataset.view` to
+  `home` (the dashboard) or `auth` (everything else); CSS keys the navbar vs. the
+  split-screen shell off `body[data-view=...]`. Add a new screen by giving it
+  `class="screen"` and an id, then call `show('your-id')`. Keep `.hidden` for show/hide.
+- **Layout shells.** `.home-nav` (top navbar) + `#home-view` for signed-in pages;
+  `#auth-shell` = `.brand-panel` (blue left) + `.auth-main` > `.auth-card` for the auth flow.
+- **Fonts.** System sans stack (`--font`), no web-font download, so the app stays offline.
+  Keep it; don't add a CDN font.
+- **Backend data for Home and Browse.** `auth.whoami` returns `balance` in cents.
+  `catalog.top_picks(user)` and `catalog.categories()` feed the Home cards and category
+  chips. `catalog.search(text, category, author, year)` applies the Browse filters.
+  `catalog.open_book(book_id)` returns book details and records a view using the app
+  session, or an anonymous view for a visitor.

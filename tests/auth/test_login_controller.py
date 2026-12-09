@@ -24,9 +24,7 @@ def api(tmp_path, monkeypatch):
 
 def _seed_user(tmp_path, user_id=1, status="Active", role="RC"):
     """Write one User record so whoami's status re-check can find the account."""
-    JsonStore(tmp_path).write(
-        "users", [{"user_id": user_id, "status": status, "role": role}]
-    )
+    JsonStore(tmp_path).write("users", [{"user_id": user_id, "status": status, "role": role}])
 
 
 @pytest.fixture
@@ -60,6 +58,7 @@ def test_successful_login_opens_session(has_frame, tmp_path, monkeypatch):
         "user_id": 1,
         "role": "VC",
         "name": "Ada",
+        "balance": 0,
     }
 
 

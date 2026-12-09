@@ -51,6 +51,12 @@ hide <<S2>> stereotype
 hide <<S3>> stereotype
 hide <<S4>> stereotype
 hide <<S5>> stereotype
+class CatalogController <<S2>> {
+  + top_picks(user)
+  + categories()
+  + search(text, category, author, year)
+  + open_book(book_id)
+}
 class RecommendationEngine <<S2>> {
   + get_top3(user)
   + global_top3()
@@ -58,7 +64,7 @@ class RecommendationEngine <<S2>> {
 }
 class SearchService <<S2>> {
   + browse(category, author, year)
-  + search_keywords(text)
+  + search_keywords(text, category, author, year)
   + search_image(image)
 }
 class ImageMatcher <<S2>> {
@@ -85,6 +91,9 @@ class Book <<entity>> {
   - stock
   - avg_rating
 }
+CatalogController --> SearchService : searches
+CatalogController --> BrowseTracker : records views
+CatalogController --> RecommendationEngine : gets top picks
 RecommendationEngine --> BrowseTracker : uses
 RecommendationEngine ..> OrderHistory : reads
 RecommendationEngine --> Book : reads
