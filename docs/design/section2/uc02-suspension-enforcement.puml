@@ -32,7 +32,7 @@ AM -> U : status = Suspended\ncreate Suspension record (reason)
 alt account already Suspended
   AM -> U : add reason to open Suspension record
 end
-AM -> USER : end session,\nremove login/purchase/review rights
-AM --> USER : show suspension notice + reason
+AM -> USER : end session,\nremove purchase/review rights
+AM --> USER : next sign-in opens a deposit-only screen\nwith the reason (UC-08)
 note over CE, AM : A VC author is demoted to RC instead of suspended (see UC-04 rule)
 @enduml

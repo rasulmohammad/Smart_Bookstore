@@ -369,7 +369,7 @@ REGISTRATION_HTML = """
         <ul class="brand-points">
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Data stays on this device</li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7 4v6c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"></path></svg>Face and voice are both required</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>Suspended accounts cannot sign in</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>Suspended accounts can only deposit</li>
         </ul>
       </div>
       <div class="brand-foot">Smart Bookstore &middot; GMI</div>
@@ -484,6 +484,21 @@ REGISTRATION_HTML = """
             <button id="btn-voice-back" class="btn btn-ghost" onclick="enterMicSetup()">Back</button>
           </div>
           <div id="voice-status" class="status"></div>
+        </div>
+
+        <div id="screen-suspended" class="screen hidden">
+          <div class="eyebrow">Account suspended</div>
+          <h1>Make a deposit</h1>
+          <p id="susp-reason" class="status"></p>
+          <div class="row">Balance <strong id="susp-balance"></strong></div>
+          <p id="susp-hint" class="status"></p>
+          <form class="auth-screen-buttons" onsubmit="depositSuspended(event)">
+            <input id="susp-amount" inputmode="decimal" autocomplete="off"
+                   placeholder="Amount in dollars" aria-label="Deposit amount in dollars">
+            <p id="susp-status" class="status" role="status"></p>
+            <button id="btn-deposit" type="submit" class="btn btn-primary">Deposit</button>
+            <button type="button" class="btn btn-ghost" onclick="signOut()">Sign out</button>
+          </form>
         </div>
 
         <div id="screen-processing" class="screen hidden">
@@ -794,7 +809,7 @@ REGISTRATION_HTML = """
   // ---- boot / reconcile UI to the real session ----
   async function init() {
     const who = await callAuth('whoami');
-    if (who.ok && who.authenticated) { enterHome(who); }
+    if (who.ok && (who.authenticated || who.suspended)) { enterHome(who); }
     else { show('screen-login'); }
   }
   if (window.pywebview) { init(); }
@@ -1153,8 +1168,7 @@ REGISTRATION_HTML = """
     el('proc-msg').classList.add('error');
     el('proc-msg').textContent = res.error || 'Something went wrong. Please try again.';
     el('proc-actions').classList.remove('hidden');
-    // A suspended account cannot be fixed by retrying; it needs a super-user.
-    el('proc-retry').classList.toggle('hidden', res.kind === 'suspended');
+    el('proc-retry').classList.remove('hidden');
   }
 
   function showRegisterSuccess() {
@@ -1183,7 +1197,10 @@ REGISTRATION_HTML = """
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function formatMoney(cents) { return '$' + (Number(cents || 0) / 100).toFixed(2); }
+  function formatMoney(cents) {
+    const n = Number(cents || 0);
+    return (n < 0 ? '-$' : '$') + (Math.abs(n) / 100).toFixed(2);
+  }
   function initials(name) {
     const parts = String(name || '').trim().split(/\\s+/).filter(Boolean);
     if (!parts.length) return '?';
@@ -1206,6 +1223,7 @@ REGISTRATION_HTML = """
   // then the real (possibly empty) catalog recommendations.
   async function enterHome(who) {
     if (!who) who = await callAuth('whoami');
+    if (who.ok && who.suspended) { renderSuspended(who); show('screen-suspended'); return; }
     if (!(who.ok && who.authenticated)) { show('screen-login'); return; }
     renderHome(who);
     show('screen-dashboard');
@@ -1267,6 +1285,37 @@ REGISTRATION_HTML = """
     el('categories').innerHTML = cats.length
       ? cats.map((cat) => '<span class="cat-chip">' + escapeHtml(cat) + '</span>').join('')
       : '<span class="cat-chip" style="color:var(--ink-400)">No categories yet</span>';
+  }
+
+  // ---- suspended account: deposit only (UC-08) ----
+  function renderSuspended(who) {
+    el('susp-reason').textContent = who.name + ', your account is suspended'
+      + (who.reason ? ': ' + who.reason : '') + '.';
+    el('susp-balance').textContent = formatMoney(who.balance);
+    el('susp-hint').textContent = who.balance > 0
+      ? 'Your balance is above $0. A super-user can now reinstate your account.'
+      : 'A super-user can reinstate your account once your balance is above $0.';
+    el('susp-amount').value = '';
+    el('susp-status').textContent = '';
+    el('susp-status').classList.remove('error');
+  }
+
+  async function depositSuspended(event) {
+    event.preventDefault();
+    const raw = el('susp-amount').value.trim();
+    const status = el('susp-status');
+    const fail = (message) => { status.classList.add('error'); status.textContent = message; };
+    if (!/^\\d+(\\.\\d{1,2})?$/.test(raw) || Number(raw) <= 0) {
+      fail('Enter an amount in dollars, such as 20 or 12.50.');
+      return;
+    }
+    const cents = Math.round(Number(raw) * 100);
+    el('btn-deposit').disabled = true;
+    const res = await callAuth('deposit_while_suspended', cents);
+    el('btn-deposit').disabled = false;
+    if (!res.ok) { fail(res.error || 'The deposit did not go through. Please try again.'); return; }
+    await enterHome();
+    status.textContent = 'Deposited ' + formatMoney(cents) + '.';
   }
 
   // ---- SU: suspended accounts (UC-03) ----

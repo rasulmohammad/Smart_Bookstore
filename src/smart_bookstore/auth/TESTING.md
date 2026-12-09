@@ -115,6 +115,9 @@ uv run python -m smart_bookstore.auth.admin test1 --make-su
 The navbar then shows **Accounts**, which lists suspended accounts. **Reinstate
 account** is enabled only when the account's balance is above $0.
 
+A suspended account can still sign in, but only to a deposit screen. The auth log
+records that sign-in as `account_suspended`.
+
 ## 8. Run the unit tests
 
 No camera or mic needed: the tests inject fake face/voice backends.
