@@ -25,7 +25,9 @@ from smart_bookstore.moderation.controller import ModerationController
 class AppApi:
     def __init__(self) -> None:
         self.auth = AuthController()  # S1, Rasul
-        self.catalog = CatalogController()  # S2, Thierno (read-only: Home recommendations)
+        self.catalog = CatalogController(
+            current_user_id=lambda: self.auth.whoami().get("user_id"),
+        )
         # Each owner wires their subsystem here, e.g.:
         # self.txn = TransactionController()  # S3, Dair
         self.moderation = ModerationController()  # S4, Bryant

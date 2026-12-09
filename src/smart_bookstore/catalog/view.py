@@ -1,0 +1,305 @@
+"""Catalog screen for the BookHub desktop shell."""
+
+CATALOG_HTML = r"""
+<template id="catalog-screen-template">
+  <style>
+    #screen-catalog .catalog-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 20px;
+    }
+    .catalog-heading { font-size: 30px; line-height: 1.2; }
+    .catalog-form {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+      padding: 20px; background: var(--card); border: 1px solid var(--line);
+      border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
+    }
+    .catalog-form label {
+      display: grid; gap: 6px; align-content: start;
+      color: var(--ink-700); font-size: 13px; font-weight: 600;
+    }
+    .catalog-query, .catalog-actions { grid-column: 1 / -1; }
+    .catalog-form select {
+      width: 100%; min-height: 47px; padding: 10px 12px; font: inherit; font-size: 15px;
+      font-weight: 400; background: var(--card); color: var(--ink-900);
+      border: 1px solid var(--line); border-radius: var(--radius-sm);
+    }
+    .catalog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .catalog-actions .btn-primary { width: auto; min-width: 100px; }
+    #screen-catalog .section-head { margin-top: 26px; }
+    #catalog-status { color: var(--ink-600); font-size: 14px; }
+    #catalog-error { color: var(--bad); margin-top: 8px; }
+    #catalog-error:empty { display: none; }
+    #catalog-results {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); margin-top: 10px;
+    }
+    #catalog-results .book-card { border-left: 4px solid var(--brand-600); }
+    #catalog-results .book-title { overflow-wrap: anywhere; }
+    #catalog-results .book-foot { flex-wrap: wrap; gap: 10px; }
+    #catalog-details {
+      width: min(420px, calc(100% - 32px)); padding: 24px;
+      color: var(--ink-900); background: var(--card); border: 1px solid var(--line);
+      border-radius: var(--radius); box-shadow: var(--shadow-md);
+    }
+    #catalog-details::backdrop { background: rgba(15, 23, 42, .52); }
+    #catalog-details dl {
+      display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; margin: 18px 0 24px;
+    }
+    #catalog-details dt { color: var(--ink-600); }
+    #catalog-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    #catalog-details form { display: flex; justify-content: flex-end; }
+    #catalog-details h2 { overflow-wrap: anywhere; }
+    #catalog-guest { display: block; margin: 10px auto 0; }
+    #home-nav .catalog-nav-link { border: 0; background: transparent; font-family: inherit; }
+    #home-nav .catalog-nav-link:hover { background: var(--bg); }
+    body:has(#screen-catalog[data-guest]:not(.hidden)) #home-nav { display: none; }
+    body:has(#screen-catalog:not(.hidden)) #catalog-nav-browse,
+    body:has(#screen-dashboard:not(.hidden)) #catalog-nav-home {
+      background: var(--bg); color: var(--brand-700);
+    }
+    @media (max-width: 560px) {
+      .catalog-form { grid-template-columns: 1fr; padding: 16px; }
+      #screen-catalog .catalog-top { align-items: flex-start; flex-direction: column-reverse; }
+    }
+  </style>
+  <section id="screen-catalog" class="screen hidden" aria-labelledby="catalog-title">
+    <main class="home-inner">
+      <div class="catalog-top">
+        <h1 id="catalog-title" class="catalog-heading">Browse books</h1>
+        <button type="button" id="catalog-back" class="link-btn">Back to Home</button>
+      </div>
+      <form id="catalog-form" class="catalog-form" role="search" aria-label="Search the catalog">
+        <label class="catalog-query">
+          Keywords
+          <input id="catalog-query" name="query" type="search"
+                 placeholder="Title, author, or subject" autocomplete="off">
+        </label>
+        <label>
+          Category
+          <select id="catalog-category" name="category">
+            <option value="">All categories</option>
+          </select>
+        </label>
+        <label>
+          Author
+          <input id="catalog-author" name="author" type="text" autocomplete="off">
+        </label>
+        <label>
+          Publication year
+          <input id="catalog-year" name="year" type="number" step="1" inputmode="numeric">
+        </label>
+        <div class="catalog-actions">
+          <button type="button" id="catalog-clear" class="btn btn-ghost">Clear filters</button>
+          <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+      </form>
+      <div class="section-head">
+        <h2 class="section-title">Results</h2>
+        <p id="catalog-status" role="status"></p>
+      </div>
+      <p id="catalog-error" role="alert"></p>
+      <div id="catalog-results" class="recs-grid"></div>
+    </main>
+    <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
+      <h2 id="catalog-detail-title"></h2>
+      <p id="catalog-detail-author" class="book-author"></p>
+      <dl>
+        <dt>Category</dt><dd id="catalog-detail-category"></dd>
+        <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
+        <dt>Price</dt><dd id="catalog-detail-price"></dd>
+        <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
+      </dl>
+      <form method="dialog"><button class="btn btn-primary">Close details</button></form>
+    </dialog>
+  </section>
+</template>
+<template id="catalog-card-template">
+  <article class="book-card">
+    <div class="book-body">
+      <h3 class="book-title"></h3>
+      <p class="book-author"></p>
+      <div class="book-meta">
+        <span class="book-tag"></span>
+        <span class="book-year book-author"></span>
+      </div>
+      <div class="book-foot">
+        <span class="book-price"></span>
+        <button type="button" class="btn btn-soft">View details</button>
+      </div>
+    </div>
+  </article>
+</template>
+<script>
+  (() => {
+    const screenTemplate = el('catalog-screen-template').content.cloneNode(true);
+    document.head.append(screenTemplate.querySelector('style'));
+    el('home-view').append(screenTemplate);
+    const screen = el('screen-catalog');
+    const form = el('catalog-form');
+    const query = el('catalog-query');
+    const category = el('catalog-category');
+    const author = el('catalog-author');
+    const year = el('catalog-year');
+    const status = el('catalog-status');
+    const error = el('catalog-error');
+    const results = el('catalog-results');
+    const back = el('catalog-back');
+    const details = el('catalog-details');
+    const cardTemplate = el('catalog-card-template');
+    let searchRevision = 0;
+    let screenRevision = 0;
+    let opening = false;
+    let detailTrigger = null;
+
+    async function openBook(bookId, button) {
+      if (opening) return;
+      const revision = screenRevision;
+      opening = true;
+      button.disabled = true;
+      error.textContent = '';
+      const result = await callCatalog('open_book', bookId);
+      opening = false;
+      button.disabled = false;
+      if (revision !== screenRevision || screen.classList.contains('hidden')) return;
+      if (!button.isConnected) return;
+      if (!result?.ok || !result.book) {
+        error.textContent = result?.error || 'Could not open this book. Please try again.';
+        return;
+      }
+      const book = result.book;
+      el('catalog-detail-title').textContent = book.title;
+      el('catalog-detail-author').textContent = book.author;
+      el('catalog-detail-category').textContent = book.category;
+      el('catalog-detail-year').textContent = book.year;
+      el('catalog-detail-price').textContent = formatMoney(book.price_cents);
+      el('catalog-detail-stock').textContent = book.stock > 0
+        ? book.stock + ' in stock' : 'Out of stock';
+      detailTrigger = button;
+      details.showModal();
+    }
+
+    function bookCard(book) {
+      const card = cardTemplate.content.cloneNode(true);
+      card.querySelector('.book-title').textContent = book.title;
+      card.querySelector('.book-author').textContent = book.author;
+      card.querySelector('.book-tag').textContent = book.category;
+      card.querySelector('.book-year').textContent = book.year;
+      card.querySelector('.book-price').textContent = formatMoney(book.price_cents);
+      const button = card.querySelector('button');
+      button.setAttribute('aria-label', 'View details for ' + book.title);
+      button.addEventListener('click', () => openBook(book.book_id, button));
+      return card;
+    }
+
+    async function search() {
+      const revision = ++searchRevision;
+      const keyword = query.value.trim();
+      const selectedCategory = category.value || null;
+      const selectedAuthor = author.value.trim() || null;
+      const selectedYear = year.value === '' ? null : year.valueAsNumber;
+      status.textContent = 'Searching…';
+      error.textContent = '';
+      results.replaceChildren();
+      results.setAttribute('aria-busy', 'true');
+      const result = await callCatalog('search', keyword, selectedCategory, selectedAuthor, selectedYear);
+      if (revision !== searchRevision || screen.classList.contains('hidden')) return;
+      results.removeAttribute('aria-busy');
+      if (!result?.ok || !Array.isArray(result.books)) {
+        status.textContent = '';
+        error.textContent = result?.error || 'Could not load the catalog. Please try again.';
+        return;
+      }
+      if (!result.books.length) {
+        status.textContent = '0 books';
+        const empty = document.createElement('p');
+        empty.className = 'empty-state';
+        empty.textContent = keyword || selectedCategory || selectedAuthor || selectedYear !== null
+          ? 'No books match. Try different keywords or filters.'
+          : 'There are no books in the catalog yet.';
+        results.append(empty);
+        return;
+      }
+      status.textContent = result.books.length + (result.books.length === 1 ? ' book' : ' books');
+      for (const book of result.books) results.append(bookCard(book));
+    }
+
+    async function openCatalog(guest) {
+      const revision = ++screenRevision;
+      form.reset();
+      screen.toggleAttribute('data-guest', guest);
+      back.textContent = guest ? 'Back to sign in' : 'Back to Home';
+      show('screen-catalog');
+      document.body.dataset.view = 'home';
+      window.scrollTo(0, 0);
+      query.focus();
+      search();
+      category.options.length = 1;
+      const response = await callCatalog('categories');
+      if (revision !== screenRevision || screen.classList.contains('hidden')) return;
+      if (!response?.ok || !Array.isArray(response.categories)) return;
+      const seen = new Set();
+      for (const name of response.categories) {
+        const value = name.trim();
+        const key = value.toLowerCase();
+        if (!value || seen.has(key)) continue;
+        seen.add(key);
+        category.add(new Option(value, value));
+      }
+    }
+
+    function goHome() {
+      screenRevision++;
+      searchRevision++;
+      enterHome();
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      search();
+    });
+    el('catalog-clear').addEventListener('click', () => {
+      form.reset();
+      search();
+    });
+    details.addEventListener('close', () => {
+      detailTrigger?.focus();
+      detailTrigger = null;
+    });
+    back.addEventListener('click', () => {
+      if (screen.hasAttribute('data-guest')) {
+        screenRevision++;
+        searchRevision++;
+        show('screen-login');
+        el('catalog-guest').focus();
+      } else {
+        goHome();
+      }
+    });
+
+    function makeButton(id, label, className, action) {
+      const button = document.createElement('button');
+      button.id = id;
+      button.type = 'button';
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener('click', action);
+      return button;
+    }
+
+    const nav = document.querySelector('#home-nav .nav-links');
+    for (const link of Array.from(nav.children)) {
+      const label = link.textContent.trim();
+      if (label === 'Home') {
+        link.replaceWith(makeButton('catalog-nav-home', label, 'nav-link catalog-nav-link', goHome));
+      } else if (label === 'Browse') {
+        link.replaceWith(makeButton('catalog-nav-browse', label, 'nav-link catalog-nav-link',
+          () => openCatalog(false)));
+      }
+    }
+    const homeCategories = el('categories');
+    homeCategories.before(makeButton('catalog-home-browse', 'Browse books', 'link-btn',
+      () => openCatalog(false)));
+    el('screen-login').append(makeButton('catalog-guest', 'Browse as a visitor', 'link-btn',
+      () => openCatalog(true)));
+  })();
+</script>
+"""

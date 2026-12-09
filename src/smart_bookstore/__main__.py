@@ -3,22 +3,23 @@
 Opens the single pywebview window and mounts the AppApi facade as its js_api, so
 every subsystem is reachable under its namespace (`pywebview.api.auth.*`, etc.).
 
-PLACEHOLDER SHELL: the HTML here is auth's registration flow, used only so the
-window runs end to end today. The unified multi-subsystem UI is a team decision;
-replace REGISTRATION_HTML with the shared shell when it exists.
+The window combines the existing Login and Home shell with the catalog screen.
 """
 
 import webview
 
 from smart_bookstore.app_api import AppApi
 from smart_bookstore.auth.view import REGISTRATION_HTML
+from smart_bookstore.catalog.view import CATALOG_HTML
+
+APP_HTML = REGISTRATION_HTML.replace("</body>", f"{CATALOG_HTML}\n</body>", 1)
 
 
 def main() -> None:
     api = AppApi()
     window = webview.create_window(
         "Smart Bookstore",
-        html=REGISTRATION_HTML,
+        html=APP_HTML,
         js_api=api,
         width=1120,
         height=760,

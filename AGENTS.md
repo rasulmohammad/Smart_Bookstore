@@ -245,7 +245,8 @@ new buttons, inputs, and cards then match automatically.
   `#auth-shell` = `.brand-panel` (blue left) + `.auth-main` > `.auth-card` for the auth flow.
 - **Fonts.** System sans stack (`--font`), no web-font download, so the app stays offline.
   Keep it; don't add a CDN font.
-- **Backend data for the Home screen.** `auth.whoami` returns `balance` (cents); the
-  read-only `catalog` bridge (`catalog.top_picks(user)`, `catalog.categories()`, in
-  `src/smart_bookstore/catalog/controller.py`) feeds the recommendation cards and category
-  chips. Empty catalog -> the Home shows its empty state.
+- **Backend data for Home and Browse.** `auth.whoami` returns `balance` in cents.
+  `catalog.top_picks(user)` and `catalog.categories()` feed the Home cards and category
+  chips. `catalog.search(text, category, author, year)` applies the Browse filters.
+  `catalog.open_book(book_id)` returns book details and records a view using the app
+  session, or an anonymous view for a visitor.
