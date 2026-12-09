@@ -344,7 +344,7 @@ REGISTRATION_HTML = """
       <a id="catalog-nav-home" class="nav-link active">Home</a>
       <span id="catalog-nav-browse" class="nav-link disabled" title="Catalog browsing is not available in this build">Browse</span>
       <span class="nav-link disabled" title="The assistant is not available in this build">Assistant</span>
-      <span class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
+      <span id="balance-nav" class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
       <button type="button" id="nav-su-accounts" class="nav-link hidden" onclick="openAccounts()">Accounts</button>
     </nav>
     <div class="nav-right">
@@ -532,7 +532,7 @@ REGISTRATION_HTML = """
           <div class="hero-right">
             <div class="hero-balance-label">Store balance</div>
             <div class="hero-balance" id="home-balance">$0.00</div>
-            <button class="btn btn-white" disabled title="Deposits are not available in this build">Deposit</button>
+            <button id="home-deposit" class="btn btn-white" disabled title="Deposits are not available in this build">Deposit</button>
           </div>
         </section>
 
