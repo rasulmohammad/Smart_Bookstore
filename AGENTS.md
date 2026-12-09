@@ -247,6 +247,7 @@ new buttons, inputs, and cards then match automatically.
   Keep it; don't add a CDN font.
 - **Backend data for Home and Browse.** `auth.whoami` returns `balance` in cents.
   `catalog.top_picks(user)` and `catalog.categories()` feed the Home cards and category
-  chips. `catalog.search(text, category, author, year)` applies the Browse filters.
+  chips. `catalog.search(text, category, author, year, image_data)` applies the Browse filters
+  and ranks matches by image similarity when supplied.
   `catalog.open_book(book_id)` returns book details and records a view using the app
   session, or an anonymous view for a visitor.

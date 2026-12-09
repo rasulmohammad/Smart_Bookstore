@@ -7,12 +7,14 @@ shared rules and the cross-subsystem calls. Use these exact class and method nam
 
 | Class | Methods |
 |---|---|
-| CatalogController | `top_picks(user)`, `categories()`, `search(text, category, author, year)`, `open_book(book_id)` |
+| CatalogController | `top_picks(user)`, `categories()`, `search(text, category, author, year, image_data)`, `open_book(book_id)` |
 | RecommendationEngine | `get_top3(user)`, `global_top3()`, `personal_top3(user_id)` |
-| SearchService | `browse(category, author, year)`, `search_keywords(text, category, author, year)`, `search_image(image)` |
-| ImageMatcher | `embed_image(image)`, `find_similar(vector, k)` |
+| SearchService | `browse(category, author, year)`, `search_keywords(text, category, author, year)`, `search_image(image, text, category, author, year, k)` |
+| ImageMatcher | `embed_image(image)`, `find_similar(vector, k, books)` |
 | BrowseTracker | `log_view(user_id, book_id)`, `get_history(user_id)`, `least_viewed(n)` |
 
-## Open decisions (issues labeled `decision`)
+## Image search
 
-- **Image search:** confirm search covers both covers and internal figures.
+UC-06 covers book covers and internal figures. Use the book's `cover_path` and
+the registered `image_index.json` rows. The matcher computes and caches vectors
+in memory for the current files. See the README for the local checkpoint setup.

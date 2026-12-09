@@ -1,7 +1,8 @@
-"""Read and search the local book catalog."""
+"""Search the local catalog by metadata, keywords, and image similarity."""
 
 from typing import TypedDict
 
+from smart_bookstore.catalog.image_matcher import ImageMatcher
 from smart_bookstore.storage import JsonStore
 
 
@@ -22,8 +23,9 @@ class Book(TypedDict):
 class SearchService:
     """Read catalog records without changing their order."""
 
-    def __init__(self, store: JsonStore) -> None:
+    def __init__(self, store: JsonStore, *, image_matcher: ImageMatcher | None = None) -> None:
         self._store = store
+        self._image_matcher = ImageMatcher(store) if image_matcher is None else image_matcher
 
     def browse(
         self,
@@ -64,3 +66,20 @@ class SearchService:
             if all(term in searchable_text for term in terms):
                 matches.append(book)
         return matches
+
+    def search_image(
+        self,
+        image: bytes,
+        *,
+        text: str = "",
+        category: str | None = None,
+        author: str | None = None,
+        year: int | None = None,
+        k: int = 10,
+    ) -> list[Book]:
+        """Find the closest indexed books that match every other filter."""
+        books = self.search_keywords(text, category=category, author=author, year=year)
+        vector = self._image_matcher.embed_image(image)
+        matches = self._image_matcher.find_similar(vector, k, books=books)
+        books_by_id = {book["book_id"]: book for book in books}
+        return [books_by_id[book_id] for book_id in matches]

@@ -33,11 +33,11 @@ CLASSES = {
     # ---- S2 Thierno ----
     "CatalogController": (
         "S2",
-        ["top_picks(user)", "categories()", "search(text, category, author, year)", "open_book(book_id)"],
+        ["top_picks(user)", "categories()", "search(text, category, author, year, image_data)", "open_book(book_id)"],
     ),
     "RecommendationEngine": ("S2", ["get_top3(user)", "global_top3()", "personal_top3(user_id)"]),
-    "SearchService": ("S2", ["browse(category, author, year)", "search_keywords(text, category, author, year)", "search_image(image)"]),
-    "ImageMatcher": ("S2", ["embed_image(image)", "find_similar(vector, k)"]),
+    "SearchService": ("S2", ["browse(category, author, year)", "search_keywords(text, category, author, year)", "search_image(image, text, category, author, year, k)"]),
+    "ImageMatcher": ("S2", ["embed_image(image)", "find_similar(vector, k, books)"]),
     "BrowseTracker": ("S2", ["log_view(user_id, book_id)", "get_history(user_id)", "least_viewed(n)"]),
     # ---- S3 Dair ----
     "TransactionService": ("S3", ["purchase_book(user, book)", "apply_discount(user, price)", "apply_overdraft_fine(user)"]),
