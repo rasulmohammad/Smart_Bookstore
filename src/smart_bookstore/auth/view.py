@@ -323,8 +323,8 @@ REGISTRATION_HTML = """
       BookHub
     </div>
     <nav class="nav-links">
-      <a class="nav-link active">Home</a>
-      <span class="nav-link disabled" title="Catalog browsing is not available in this build">Browse</span>
+      <a id="catalog-nav-home" class="nav-link active">Home</a>
+      <span id="catalog-nav-browse" class="nav-link disabled" title="Catalog browsing is not available in this build">Browse</span>
       <span class="nav-link disabled" title="The assistant is not available in this build">Assistant</span>
       <span class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
     </nav>
