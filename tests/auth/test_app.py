@@ -48,6 +48,7 @@ def test_complete_requires_face(api):
 def test_complete_writes_account_and_resets(api, tmp_path):
     api.set_username("Grace")
     api._face = b"face-bytes"
+    api._voice = b"voice-bytes"
 
     res = api.complete_registration()
 

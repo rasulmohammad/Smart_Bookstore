@@ -38,13 +38,13 @@ cover_path,string (nullable),,Local path to the cover image
 avg_rating,number (nullable),,Weighted rating from visible reviews. Null when unrated
 is_active,boolean,,"False after the SU removes the book. The record stays so old orders, reviews, and logs still point to it"
 
-"3.3  Table: BookImage (S2, file: image_index.json)"
+"3.3  Table: BookImage (S2, paths in image_index.json)"
 Attribute,Type,Key,Description
 image_id,integer,PK,Unique identifier for the image
 book_id,integer,FK -> Book,Book the image belongs to
 image_path,string,,Local path to the image file
 kind,string,,cover or figure (an internal figure)
-embedding,list of float,,Feature vector used for image search
+embedding,list of float,,Derived feature vector cached in memory for image search
 
 "3.3  Table: BrowseLog (S2, file: browse_log.json)"
 Attribute,Type,Key,Description
