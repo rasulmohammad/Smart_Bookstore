@@ -181,13 +181,15 @@ CATALOG_HTML = r"""
     let detailTrigger = null;
 
     async function openBook(bookId, button) {
-      if (opening) return;
+      if (opening || details.open || !button.isConnected) return;
       const revision = screenRevision;
       opening = true;
+      form.inert = true;
       button.disabled = true;
       error.textContent = '';
       const result = await callCatalog('open_book', bookId);
       opening = false;
+      form.inert = false;
       button.disabled = false;
       if (revision !== screenRevision || screen.classList.contains('hidden')) return;
       if (!button.isConnected) return;
@@ -249,6 +251,7 @@ CATALOG_HTML = r"""
     }
 
     async function search() {
+      if (opening || details.open) return;
       const revision = ++searchRevision;
       const keyword = query.value.trim();
       const selectedCategory = category.value || null;
@@ -297,6 +300,7 @@ CATALOG_HTML = r"""
     }
 
     async function openCatalog(guest) {
+      if (opening || details.open) return;
       const revision = ++screenRevision;
       resetForm();
       screen.toggleAttribute('data-guest', guest);
@@ -366,15 +370,12 @@ CATALOG_HTML = r"""
       return button;
     }
 
-    const nav = document.querySelector('#home-nav .nav-links');
-    for (const link of Array.from(nav.children)) {
-      const label = link.textContent.trim();
-      if (label === 'Home') {
-        link.replaceWith(makeButton('catalog-nav-home', label, 'nav-link catalog-nav-link', goHome));
-      } else if (label === 'Browse') {
-        link.replaceWith(makeButton('catalog-nav-browse', label, 'nav-link catalog-nav-link',
-          () => openCatalog(false)));
-      }
+    for (const [id, action] of [
+      ['catalog-nav-home', goHome],
+      ['catalog-nav-browse', () => openCatalog(false)],
+    ]) {
+      const link = el(id);
+      link.replaceWith(makeButton(id, link.textContent.trim(), 'nav-link catalog-nav-link', action));
     }
     const homeCategories = el('categories');
     homeCategories.before(makeButton('catalog-home-browse', 'Browse books', 'link-btn',

@@ -1,6 +1,6 @@
 import pytest
 
-from smart_bookstore.catalog import SearchService
+from smart_bookstore.catalog import BrowseTracker, RecommendationEngine, SearchService
 from smart_bookstore.storage import JsonStore
 
 
@@ -62,3 +62,22 @@ def test_missing_catalog_returns_empty_results(tmp_path):
 
     assert search_service.browse() == []
     assert search_service.search_keywords("anything") == []
+
+
+def test_removed_books_are_hidden_from_search_views_and_recommendations(catalog_store):
+    books = catalog_store.read("books")
+    for book in books:
+        if book["book_id"] == 5:
+            book["is_active"] = False
+        elif book["book_id"] == 11:
+            book["is_active"] = True
+    catalog_store.write("books", books)
+    service = SearchService(catalog_store)
+    tracker = BrowseTracker(catalog_store)
+    engine = RecommendationEngine(service, tracker, lambda: [{"user_id": 7, "book_id": 5}])
+
+    assert [book["book_id"] for book in service.browse()] == [30, 20, 40, 11, 50, 45]
+    assert service.search_keywords("red planet") == []
+    assert tracker.log_view(7, 5) is False
+    assert 5 not in tracker.least_viewed(10)
+    assert [book["book_id"] for book in engine.global_top3()] == [11, 20, 30]
