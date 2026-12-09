@@ -28,12 +28,16 @@ CLASSES = {
     "BiometricAuth": ("S1", ["login(face_image, voice_clip)", "enroll_user(user_id, samples)", "create_session(user)"]),
     "FaceRecognizer": ("S1", ["detect_face(image)", "identify_face(face)", "train_model(samples)"]),
     "VoiceClassifier": ("S1", ["extract_features(audio)", "identify_speaker(audio)", "train_model(samples)"]),
-    "AccountManager": ("S1", ["check_status(user_id)", "suspend_user(user_id, reason)", "reinstate_user(user_id)", "add_warning(user_id)", "demote_user(user_id)"]),
+    "AccountManager": ("S1", ["check_status(user_id)", "suspend_user(user_id, reason)", "reinstate_user(user_id, by_user_id)", "add_warning(user_id)", "demote_user(user_id)"]),
     "TierPolicy": ("S1", ["check_upgrade(user_id)", "promote_to_vip(user_id)"]),
     # ---- S2 Thierno ----
+    "CatalogController": (
+        "S2",
+        ["top_picks(user)", "categories()", "search(text, category, author, year, image_data)", "open_book(book_id)"],
+    ),
     "RecommendationEngine": ("S2", ["get_top3(user)", "global_top3()", "personal_top3(user_id)"]),
-    "SearchService": ("S2", ["browse(category, author, year)", "search_keywords(text)", "search_image(image)"]),
-    "ImageMatcher": ("S2", ["embed_image(image)", "find_similar(vector, k)"]),
+    "SearchService": ("S2", ["browse(category, author, year)", "search_keywords(text, category, author, year)", "search_image(image, text, category, author, year, k)"]),
+    "ImageMatcher": ("S2", ["embed_image(image)", "find_similar(vector, k, books)"]),
     "BrowseTracker": ("S2", ["log_view(user_id, book_id)", "get_history(user_id)", "least_viewed(n)"]),
     # ---- S3 Dair ----
     "TransactionService": ("S3", ["purchase_book(user, book)", "apply_discount(user, price)", "apply_overdraft_fine(user)"]),
@@ -68,6 +72,9 @@ LINKS = [
     ("AccountManager", "User", "updates"),
     ("TierPolicy", "User", "updates"),
     # S2
+    ("CatalogController", "SearchService", "searches"),
+    ("CatalogController", "BrowseTracker", "records views"),
+    ("CatalogController", "RecommendationEngine", "gets top picks"),
     ("RecommendationEngine", "BrowseTracker", "uses"),
     ("RecommendationEngine", "OrderHistory", "reads", "personal_top3(user_id)", "get_orders(user_id)"),
     ("RecommendationEngine", "Book", "reads"),

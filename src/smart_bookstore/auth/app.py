@@ -16,9 +16,18 @@ from smart_bookstore.auth.view import REGISTRATION_HTML
 
 
 def main() -> None:
-    webview.create_window(
-        "Smart Bookstore", html=REGISTRATION_HTML, js_api=AppApi(), width=460, height=620
+    api = AppApi()
+    window = webview.create_window(
+        "Smart Bookstore",
+        html=REGISTRATION_HTML,
+        js_api=api,
+        width=1120,
+        height=760,
+        min_size=(880, 620),
     )
+    # Release the camera and drop the session when the window closes, so an
+    # interrupted login never leaks the camera or a half-open session.
+    window.events.closed += api.auth.shutdown
     webview.start()
 
 

@@ -88,7 +88,7 @@ entity "BookImage" as BookImage <<S2>> {
   book_id : integer <<FK>>
   image_path : string
   kind : string
-  embedding : list of float
+  embedding : list of float (in memory)
 }
 
 entity "BrowseLog" as Browse <<S2>> {
