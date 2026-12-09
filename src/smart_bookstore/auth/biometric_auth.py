@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
-from smart_bookstore.auth.account_manager import AccountManager
 from smart_bookstore.auth.faces import FACE_MATCH_THRESHOLD, FaceMatch, FaceRecognizer
 from smart_bookstore.auth.voice import VOICE_MATCH_THRESHOLD, VoiceClassifier, VoiceMatch
 from smart_bookstore.storage import JsonStore
@@ -50,6 +49,8 @@ class Session:
     role: str
     login_time: str
     name: str = ""
+    # A suspended account gets a restricted session that can only deposit (UC-08).
+    suspended: bool = False
 
 
 class BiometricAuth:
@@ -60,17 +61,15 @@ class BiometricAuth:
         store: JsonStore,
         data_dir: str | Path,
         faces: FaceRecognizer,
-        accounts: AccountManager | None = None,
         voices: VoiceClassifier | None = None,
     ) -> None:
         self._store = store
         self._data_dir = Path(data_dir)
         self._faces = faces
-        self._accounts = accounts if accounts is not None else AccountManager(store)
         self._voices = voices if voices is not None else VoiceClassifier(store)
 
     def login(self, face_image: bytes | None, voice_clip: bytes | None = None) -> Session | str:
-        """Log a user in by face and voice, then check the account is active.
+        """Log a user in by face and voice. A suspended account gets a restricted session.
 
         Both methods must agree when both are supplied; a single method is used
         only when its device is the one available (UC-01). Returns a Session on
@@ -130,17 +129,6 @@ class BiometricAuth:
             return "Identity mismatch, please try again"
 
         user_id = face_id if face_id is not None else voice_id
-        if self._accounts.check_status(user_id) == "Suspended":
-            self._log(
-                face_present,
-                voice_present,
-                face_rec,
-                voice_rec,
-                AuthOutcome.ACCOUNT_SUSPENDED,
-                user_id,
-            )
-            return self._suspension_notice(user_id)
-
         users = self._store.read("users", default=[])
         user = next((u for u in users if u["user_id"] == user_id), None)
         if user is None:
@@ -148,8 +136,10 @@ class BiometricAuth:
                 face_present, voice_present, face_rec, voice_rec, AuthOutcome.USER_MISSING, user_id
             )
             return "Biometric Verification Failed"
-        self._log(face_present, voice_present, face_rec, voice_rec, AuthOutcome.SUCCESS, user_id)
-        return self.create_session(user)
+        session = self.create_session(user)
+        outcome = AuthOutcome.ACCOUNT_SUSPENDED if session.suspended else AuthOutcome.SUCCESS
+        self._log(face_present, voice_present, face_rec, voice_rec, outcome, user_id)
+        return session
 
     def create_session(self, user: dict) -> Session:
         """Start a session for a logged-in user."""
@@ -158,6 +148,7 @@ class BiometricAuth:
             role=user["role"],
             login_time=datetime.now(UTC).isoformat(),
             name=user.get("name", ""),
+            suspended=user.get("status") == "Suspended",
         )
 
     def enroll_user(self, user_id: int, samples: Samples) -> bool:
@@ -228,16 +219,6 @@ class BiometricAuth:
             }
         )
         self._store.write("auth_log", log)
-
-    def _suspension_notice(self, user_id: int) -> str:
-        records = self._store.read("suspensions", default=[])
-        rec = next(
-            (r for r in records if r["user_id"] == user_id and r["reinstated_at"] is None),
-            None,
-        )
-        if rec is None:
-            return "Account suspended"
-        return f"Account suspended: {rec['reason']}"
 
 
 def _modality_record(match: FaceMatch | VoiceMatch) -> dict:

@@ -52,6 +52,7 @@ def test_login_face_only_succeeds_when_no_mic(store, tmp_path):
     assert result.user_id == 1
     assert result.role == "VC"
     assert result.login_time  # timestamp is set
+    assert result.suspended is False
 
 
 def test_login_voice_only_succeeds_when_no_camera(store, tmp_path):
@@ -87,20 +88,10 @@ def test_login_voice_unknown_fails_even_if_face_matches(store, tmp_path):
     assert result == "Biometric Verification Failed"
 
 
-def test_login_suspended_returns_notice_with_reason(store, tmp_path):
+def test_login_suspended_opens_a_restricted_session(store, tmp_path):
     _add_user(store, 1, face=b"alice", status="Suspended")
-    store.write(
-        "suspensions",
-        [
-            {
-                "suspension_id": 1,
-                "user_id": 1,
-                "reason": "spam",
-                "suspended_at": "2026-01-01T00:00:00Z",
-                "reinstated_at": None,
-                "reinstated_by": None,
-            }
-        ],
-    )
 
-    assert _auth(store, tmp_path).login(b"alice") == "Account suspended: spam"
+    result = _auth(store, tmp_path).login(b"alice")
+
+    assert isinstance(result, Session)
+    assert result.suspended is True

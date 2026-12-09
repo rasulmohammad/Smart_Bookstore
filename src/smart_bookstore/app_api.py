@@ -20,11 +20,13 @@ with `error` on failure and any extra data on success.
 from smart_bookstore.auth.controller import AuthController
 from smart_bookstore.catalog.controller import CatalogController
 from smart_bookstore.moderation.controller import ModerationController
+from smart_bookstore.transactions.controller import TransactionController
 
 
 class AppApi:
     def __init__(self) -> None:
-        self.auth = AuthController()  # S1, Rasul
+        # S1, Rasul. Gets only S3's deposit call, for suspended accounts (UC-08).
+        self.auth = AuthController(deposit=TransactionController().deposit)
         self.catalog = CatalogController(
             current_user_id=lambda: self.auth.whoami().get("user_id"),
         )
