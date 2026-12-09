@@ -11,12 +11,31 @@ storage. No cloud services.
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync          # create .venv and install dev tools
-uv run pytest    # run tests
-uv run ruff check .
+uv sync              # create .venv and install dev tools (pytest, ruff)
+uv run pytest        # run tests
+uv run ruff check .  # lint
+uv run ruff format . # format
 ```
 
 Without uv: `python -m venv .venv && source .venv/bin/activate && pip install -e . pytest ruff`.
+
+## Run the app
+
+```sh
+uv run python -m smart_bookstore            # desktop window: login + home
+uv run python -m smart_bookstore.auth.app   # standalone auth-only demo window
+```
+
+Face and voice login need the model and device extras:
+
+```sh
+uv sync --extra face --extra voice          # face recognition + voice (mic capture)
+```
+
+The window opens without the extras, but the biometric capture steps block until
+they are installed. On macOS the `sounddevice` wheel bundles PortAudio; Linux may
+need `libportaudio2` from the system package manager. Camera access is a one-time
+grant to the terminal running the app (see `src/smart_bookstore/auth/controller.py`).
 
 ## Layout
 

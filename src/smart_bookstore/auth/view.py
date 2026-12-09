@@ -44,168 +44,478 @@ REGISTRATION_HTML = """
 <head>
 <meta charset="utf-8">
 <style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+      system-ui, Roboto, Helvetica, Arial, sans-serif;
+    --brand-500: #3b82f6; --brand-600: #2563eb; --brand-700: #1d4ed8; --brand-800: #1e40af;
+    --brand-grad: linear-gradient(150deg, #2563eb 0%, #1d4ed8 55%, #1e3a8a 100%);
+    --ink-900: #0f172a; --ink-700: #334155; --ink-600: #475569; --ink-500: #64748b;
+    --ink-400: #94a3b8;
+    --line: #e2e8f0; --line-soft: #eef2f7; --bg: #f1f5f9; --card: #ffffff;
+    --ok: #16a34a; --bad: #dc2626; --warn: #d97706;
+    --radius: 18px; --radius-md: 14px; --radius-sm: 10px;
+    --shadow-sm: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.08);
+    --shadow-md: 0 6px 12px -4px rgba(15,23,42,.08), 0 16px 32px -12px rgba(15,23,42,.18);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; height: 100vh; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 12px;
-    font-family: -apple-system, system-ui, sans-serif; background: #f5f5f7;
+    margin: 0; font-family: var(--font); background: var(--bg); color: var(--ink-900);
+    -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.5;
+    min-height: 100vh;
   }
-  h1 { margin: 0 0 4px; }
-  button {
-    width: 260px; padding: 12px 16px; font-size: 15px;
-    border: 1px solid #ccc; border-radius: 8px; background: white; cursor: pointer;
+  h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
+  p { margin: 0; }
+
+  /* ---- buttons ---- */
+  .btn {
+    appearance: none; border: 1px solid transparent; border-radius: var(--radius-sm);
+    padding: 12px 18px; font-size: 15px; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: background .15s, box-shadow .15s, border-color .15s, transform .05s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   }
-  button:hover:not(:disabled) { background: #ececf0; }
-  button:disabled { opacity: 0.45; cursor: default; }
-  input { width: 240px; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; }
-  .feed { width: 320px; height: 240px; border-radius: 8px; background: #000; object-fit: cover; }
-  .row { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-  .check { color: #1a7f37; font-weight: 600; }
-  .hidden { display: none; }
-  .status { min-height: 20px; font-size: 14px; color: #333; max-width: 320px; text-align: center; }
-  .error { color: #b3261e; }
-  .count { font-size: 44px; font-weight: 700; min-height: 52px; }
-  .step { font-size: 13px; color: #6e6e73; letter-spacing: 0.3px; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-primary { background: var(--brand-600); color: #fff; box-shadow: var(--shadow-sm); width: 100%; }
+  .btn-primary:hover:not(:disabled) { background: var(--brand-700); }
+  .btn-ghost { background: #fff; color: var(--ink-700); border-color: var(--line); }
+  .btn-ghost:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; }
+  .btn-soft { background: #eff4ff; color: var(--brand-700); }
+  .btn-soft:hover:not(:disabled) { background: #e2ebff; }
+  .btn-white { background: #fff; color: var(--brand-700); }
+  .btn-white:hover:not(:disabled) { background: #f1f5f9; }
+  .btn-row { display: flex; gap: 10px; width: 100%; }
+  .btn-row .btn { flex: 1; }
+  .link-btn {
+    background: none; border: none; color: var(--brand-600); font-weight: 600;
+    font-family: inherit; font-size: 14px; cursor: pointer; padding: 4px; border-radius: 6px;
+  }
+  .link-btn:hover:not(:disabled) { color: var(--brand-700); text-decoration: underline; }
+
+  input {
+    width: 100%; padding: 12px 14px; font-size: 15px; font-family: inherit;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; color: var(--ink-900);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus { outline: none; border-color: var(--brand-500); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+
+  .hidden { display: none !important; }
+
+  /* ---- layout: auth split-screen vs home ---- */
+  #home-nav, #home-view { display: none; }
+  body[data-view="home"] #auth-shell { display: none; }
+  body[data-view="home"] #home-nav { display: flex; }
+  body[data-view="home"] #home-view { display: block; }
+
+  #auth-shell { display: flex; min-height: 100vh; }
+
+  .brand-panel {
+    flex: 0 0 42%; max-width: 520px; background: var(--brand-grad); color: #fff;
+    padding: 40px 44px; display: flex; flex-direction: column; position: relative; overflow: hidden;
+  }
+  .brand-panel::after {
+    content: ""; position: absolute; right: -120px; bottom: -140px; width: 360px; height: 360px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.14), transparent 70%);
+  }
+  .brand-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .brand-logo svg { width: 24px; height: 24px; }
+  .brand-hero { margin-top: auto; margin-bottom: auto; max-width: 420px; position: relative; z-index: 1; }
+  .brand-hero h1 { font-size: 34px; line-height: 1.12; font-weight: 700; }
+  .brand-hero p { margin-top: 16px; font-size: 15px; color: rgba(255,255,255,.82); }
+  .brand-points { list-style: none; padding: 0; margin: 28px 0 0; display: flex; flex-direction: column; gap: 12px; }
+  .brand-points li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: rgba(255,255,255,.9); }
+  .brand-points svg { width: 18px; height: 18px; flex: 0 0 auto; opacity: .95; }
+  .brand-foot { margin-top: 24px; font-size: 12.5px; color: rgba(255,255,255,.6); position: relative; z-index: 1; }
+
+  .auth-main {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 40px 32px; min-width: 0;
+  }
+  .auth-card {
+    width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 34px 34px 30px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+
+  .auth-stepper { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 22px; }
+  .auth-step { display: flex; align-items: center; gap: 8px; color: var(--ink-400); font-size: 13px; font-weight: 600; }
+  .auth-step .step-num {
+    width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: #eef2f7; color: var(--ink-400); font-size: 13px; border: 1.5px solid var(--line);
+  }
+  .auth-step.current { color: var(--brand-700); }
+  .auth-step.current .step-num { background: var(--brand-600); color: #fff; border-color: var(--brand-600); }
+  .auth-step.done { color: var(--ok); }
+  .auth-step.done .step-num { background: #dcfce7; color: var(--ok); border-color: #bbf7d0; }
+  .step-line { flex: 1; height: 2px; background: var(--line); border-radius: 2px; }
+
+  .screen { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .screen h1 { font-size: 23px; font-weight: 700; text-align: center; }
+  .eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-600); }
+
+  .status { min-height: 20px; font-size: 14px; color: var(--ink-500); max-width: 340px; text-align: center; }
+  .error { color: var(--bad); }
+  .check { color: var(--ok); font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink-700); }
+  .count { font-size: 46px; font-weight: 700; min-height: 54px; color: var(--ink-900); }
+  .step {
+    font-size: 12px; color: var(--brand-700); background: #eff4ff; padding: 5px 12px;
+    border-radius: 999px; font-weight: 700; letter-spacing: .02em;
+  }
   .spinner {
-    width: 42px; height: 42px; border: 4px solid #d2d2d7; border-top-color: #333;
+    width: 44px; height: 44px; border: 4px solid var(--line); border-top-color: var(--brand-600);
     border-radius: 50%; animation: spin 0.9s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  .feed {
+    width: 320px; height: 240px; border-radius: var(--radius-md); background: #0b1220;
+    object-fit: cover; border: 1px solid var(--line);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+  }
+
   /* Device selection controls */
-  .device { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+  .device { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 6px; }
   .device-row { display: flex; align-items: center; gap: 8px; }
   .device-row select {
-    flex: 1; width: auto; padding: 7px 8px; font-size: 13px;
-    border: 1px solid #ccc; border-radius: 8px; background: white; cursor: pointer;
-    text-overflow: ellipsis;
+    flex: 1; width: auto; padding: 9px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; color: var(--ink-700);
+    cursor: pointer; text-overflow: ellipsis;
   }
   .device-row select:disabled { opacity: 0.5; cursor: default; }
+  .device-row select:focus { outline: none; border-color: var(--brand-500); box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
   .icon-btn {
-    width: 34px; height: 34px; padding: 0; flex: 0 0 auto; font-size: 16px;
-    line-height: 1; display: flex; align-items: center; justify-content: center;
+    width: 38px; height: 38px; padding: 0; flex: 0 0 auto; font-size: 16px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; border: 1px solid var(--line);
+    border-radius: var(--radius-sm); background: #fff; color: var(--ink-600); cursor: pointer; transition: background .15s;
   }
-  .dot {
-    flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
-    background: #c7c7cc;  /* idle grey */
-  }
-  .dot.ok { background: #1a7f37; }       /* connected / working */
-  .dot.bad { background: #b3261e; }      /* unavailable / none */
-  .dot.warn { background: #cc8500; animation: pulse 1s ease-in-out infinite; }
+  .icon-btn:hover { background: #f8fafc; }
+  .dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  .dot.warn { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
-  .device-status { font-size: 12px; color: #6e6e73; min-height: 16px; text-align: left; }
-  .device-status.bad { color: #b3261e; }
-  .facestatus { font-size: 13px; min-height: 18px; color: #6e6e73; text-align: center; max-width: 320px; }
-  .facestatus.ok { color: #1a7f37; font-weight: 600; }
-  .facestatus.bad { color: #b3261e; }
-  .meter { width: 320px; height: 10px; border-radius: 5px; background: #e3e3e8; overflow: hidden; }
-  .meter-bar {
-    height: 100%; width: 0%; background: #1a7f37; border-radius: 5px;
-    transition: width 0.1s linear;
+  .device-status { font-size: 12px; color: var(--ink-500); min-height: 16px; text-align: left; }
+  .device-status.bad { color: var(--bad); }
+  .facestatus { font-size: 13px; min-height: 18px; color: var(--ink-500); text-align: center; max-width: 340px; }
+  .facestatus.ok { color: var(--ok); font-weight: 600; }
+  .facestatus.bad { color: var(--bad); }
+  .meter { width: 100%; max-width: 340px; height: 10px; border-radius: 5px; background: #e5eaf1; overflow: hidden; }
+  .meter-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--brand-500), var(--ok)); border-radius: 5px; transition: width 0.1s linear; }
+
+  .auth-screen-buttons { width: 100%; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .auth-alt { font-size: 14px; color: var(--ink-500); text-align: center; margin-top: 4px; }
+
+  /* ---- home navbar ---- */
+  .home-nav {
+    align-items: center; gap: 18px; padding: 0 28px; height: 66px; background: #fff;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10;
+  }
+  .nav-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; color: var(--ink-900); }
+  .nav-brand svg { width: 22px; height: 22px; color: var(--brand-600); }
+  .nav-links { display: flex; align-items: center; gap: 4px; margin-left: 10px; }
+  .nav-link {
+    padding: 8px 14px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600;
+    color: var(--ink-500); text-decoration: none; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .nav-link:hover:not(.disabled):not(.active) { background: #f1f5f9; color: var(--ink-700); }
+  .nav-link.active { background: #eff4ff; color: var(--brand-700); }
+  .nav-link.disabled { color: var(--ink-400); cursor: default; }
+  .nav-link.disabled::after { content: "soon"; font-size: 9.5px; font-weight: 700; margin-left: 6px; color: var(--ink-400); background: #f1f5f9; padding: 1px 5px; border-radius: 999px; vertical-align: middle; }
+  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .nav-user { display: flex; align-items: center; gap: 9px; }
+  .nav-avatar {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--brand-grad); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
+  }
+  .nav-user-name { font-size: 14px; font-weight: 600; color: var(--ink-700); }
+
+  /* ---- home content ---- */
+  .home-inner { max-width: 1040px; margin: 0 auto; padding: 30px 28px 56px; }
+  .home-greeting { font-size: 27px; font-weight: 700; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .home-sub { margin-top: 6px; color: var(--ink-500); font-size: 15px; }
+  .role-badge {
+    font-size: 12px; font-weight: 700; color: var(--brand-700); background: #eff4ff;
+    padding: 4px 10px; border-radius: 999px; letter-spacing: .01em;
+  }
+  .role-badge.vip { color: #92400e; background: #fef3c7; }
+
+  .hero {
+    margin-top: 22px; background: var(--brand-grad); color: #fff; border-radius: var(--radius);
+    padding: 28px 30px; display: flex; align-items: center; gap: 24px; position: relative; overflow: hidden;
+    box-shadow: var(--shadow-md);
+  }
+  .hero::after {
+    content: ""; position: absolute; right: -80px; top: -90px; width: 280px; height: 280px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.16), transparent 70%);
+  }
+  .hero-left { flex: 1; position: relative; z-index: 1; }
+  .hero-eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+  .hero-title { font-size: 25px; font-weight: 700; margin-top: 6px; }
+  .hero-text { margin-top: 8px; font-size: 14.5px; color: rgba(255,255,255,.85); max-width: 460px; }
+  .hero-right { position: relative; z-index: 1; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .hero-balance-label { font-size: 12.5px; color: rgba(255,255,255,.75); font-weight: 600; }
+  .hero-balance { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+  .hero-right .btn { margin-top: 6px; }
+
+  .section-head { margin-top: 36px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .section-title { font-size: 19px; font-weight: 700; }
+  .section-sub { margin-top: 4px; font-size: 13.5px; color: var(--ink-500); }
+
+  .recs-grid { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .book-card {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: var(--shadow-sm);
+    transition: box-shadow .18s, transform .18s, border-color .18s;
+  }
+  .book-card:hover { box-shadow: var(--shadow-md); transform: translateY(-3px); border-color: #dbe4f0; }
+  .book-cover {
+    height: 150px; display: flex; align-items: flex-end; padding: 14px; color: #fff; position: relative;
+  }
+  .book-rank {
+    position: absolute; top: 12px; left: 12px; font-size: 11px; font-weight: 700; color: #fff;
+    background: rgba(15,23,42,.35); padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(2px);
+  }
+  .book-cover-title { font-size: 15px; font-weight: 700; line-height: 1.25; text-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .book-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .book-title { font-size: 15.5px; font-weight: 700; color: var(--ink-900); }
+  .book-author { font-size: 13px; color: var(--ink-500); }
+  .book-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
+  .book-rating { font-size: 12.5px; font-weight: 600; color: #b45309; display: flex; align-items: center; gap: 3px; }
+  .book-tag { font-size: 11.5px; font-weight: 600; color: var(--ink-600); background: #f1f5f9; padding: 3px 9px; border-radius: 999px; }
+  .book-foot { margin-top: auto; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; }
+  .book-price { font-size: 17px; font-weight: 700; color: var(--ink-900); }
+  .book-foot .btn { padding: 8px 14px; font-size: 13.5px; }
+
+  .cat-row { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .cat-chip {
+    padding: 9px 16px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+    font-size: 13.5px; font-weight: 600; color: var(--ink-700);
+  }
+
+  .empty-state {
+    grid-column: 1 / -1; border: 1px dashed #cbd5e1; border-radius: var(--radius-md); background: #fff;
+    padding: 34px 24px; text-align: center; color: var(--ink-500);
+  }
+  .empty-state .empty-title { font-weight: 700; color: var(--ink-700); font-size: 15px; margin-bottom: 4px; }
+  .empty-state .empty-sub { font-size: 13.5px; }
+
+  @media (max-width: 860px) {
+    #auth-shell { flex-direction: column; }
+    .brand-panel { flex: none; max-width: none; padding: 30px 28px; }
+    .brand-hero { margin: 18px 0; }
+    .brand-hero h1 { font-size: 26px; }
+    .brand-points { margin-top: 18px; }
+    .auth-main { padding: 28px 20px; }
+    .recs-grid { grid-template-columns: 1fr; }
+    .hero { flex-direction: column; align-items: flex-start; }
+    .hero-right { text-align: left; align-items: flex-start; }
+    .nav-links { display: none; }
   }
 </style>
 </head>
-<body>
-  <div id="screen-boot">
-    <h1>Smart Bookstore</h1>
-    <div class="status">Starting&hellip;</div>
-  </div>
+<body data-view="auth">
 
-  <div id="screen-login" class="hidden">
-    <h1>Login</h1>
-    <button onclick="startLogin()">Sign in (face and voice)</button>
-    <button onclick="startRegister()">Register account</button>
-    <div id="login-status" class="status"></div>
-  </div>
-
-  <div id="screen-username" class="hidden">
-    <h1>Choose a username</h1>
-    <input id="username" placeholder="Username" autocomplete="off"
-           onkeydown="if (event.key === 'Enter') submitUsername()">
-    <button id="btn-username" onclick="submitUsername()">Continue</button>
-    <button onclick="show('screen-login')">Back</button>
-    <div id="username-status" class="status error"></div>
-  </div>
-
-  <!-- Loading screen while cameras are found; the photo screen opens with one chosen -->
-  <div id="screen-finding-camera" class="hidden">
-    <h1>Preparing your camera</h1>
-    <div class="spinner"></div>
-    <div class="status">Finding your camera&hellip;</div>
-  </div>
-
-  <!-- Stage 1 (camera setup) + Stage 2 (photo capture + review) share this screen -->
-  <div id="screen-photo" class="hidden">
-    <div id="photo-step" class="step">Step 1 of 4 &middot; Camera</div>
-    <h1 id="photo-title">Set up your camera</h1>
-    <div id="photo-help" class="status">Pick your camera and center your face in the frame.</div>
-    <div class="device" id="cam-device">
-      <div class="device-row">
-        <span id="cam-dot" class="dot"></span>
-        <select id="cam-select" onchange="switchCamera()" disabled></select>
-        <button class="icon-btn" onclick="refreshCameras()" title="Refresh camera list">&#x21bb;</button>
+  <!-- ===== Home navbar (shown only in the home view) ===== -->
+  <header id="home-nav" class="home-nav">
+    <div class="nav-brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      BookHub
+    </div>
+    <nav class="nav-links">
+      <a class="nav-link active">Home</a>
+      <span class="nav-link disabled" title="Catalog browsing is not available in this build">Browse</span>
+      <span class="nav-link disabled" title="The assistant is not available in this build">Assistant</span>
+      <span class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
+    </nav>
+    <div class="nav-right">
+      <div class="nav-user">
+        <span id="nav-avatar" class="nav-avatar">?</span>
+        <span id="nav-user-name" class="nav-user-name"></span>
       </div>
-      <div id="cam-device-status" class="device-status"></div>
+      <button class="btn btn-ghost" onclick="signOut()">Sign out</button>
     </div>
-    <img id="feed" class="feed" alt="camera feed">
-    <div id="count" class="count hidden"></div>
-    <div id="face-status" class="facestatus"></div>
-    <button id="btn-snap" onclick="startCountdown()" disabled>Take picture</button>
-    <button id="btn-cancel-countdown" class="hidden" onclick="cancelCountdown()">Cancel</button>
-    <button id="btn-use" class="hidden" onclick="usePhoto()">Use this photo</button>
-    <button id="btn-retake" class="hidden" onclick="retakePhoto()">Retake</button>
-    <button id="btn-photo-back" onclick="exitFlow()">Back</button>
-    <div id="camera-status" class="status error"></div>
-  </div>
+  </header>
 
-  <!-- Stage 3: microphone setup + verification -->
-  <div id="screen-mic" class="hidden">
-    <div class="step">Step 3 of 4 &middot; Microphone</div>
-    <h1>Set up your microphone</h1>
-    <div class="status">Pick your microphone and speak for a moment to test it.</div>
-    <div class="device">
-      <div class="device-row">
-        <span id="mic-dot" class="dot"></span>
-        <select id="mic-select" onchange="switchMic()" disabled></select>
-        <button class="icon-btn" onclick="refreshMics()" title="Refresh microphone list">&#x21bb;</button>
+  <!-- ===== Auth split-screen shell (shown only in the auth view) ===== -->
+  <div id="auth-shell">
+    <aside class="brand-panel">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        BookHub
       </div>
-      <div id="mic-device-status" class="device-status"></div>
+      <div class="brand-hero">
+        <h1>Sign in with your face and voice.</h1>
+        <p>No password needed. Your face and voice are both checked on this computer, and your biometric data never leaves the device.</p>
+        <ul class="brand-points">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Data stays on this device</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7 4v6c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"></path></svg>Face and voice are both required</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>Suspended accounts cannot sign in</li>
+        </ul>
+      </div>
+      <div class="brand-foot">Smart Bookstore &middot; GMI</div>
+    </aside>
+
+    <main class="auth-main">
+      <div class="auth-card">
+        <!-- Persistent two-phase indicator (face, then voice). Shown on capture screens. -->
+        <div id="auth-stepper" class="auth-stepper hidden">
+          <div id="step-face" class="auth-step"><span class="step-num">1</span><span class="step-label">Face recognition</span></div>
+          <div class="step-line"></div>
+          <div id="step-voice" class="auth-step"><span class="step-num">2</span><span class="step-label">Voice verification</span></div>
+        </div>
+
+        <div id="screen-boot" class="screen">
+          <div class="spinner"></div>
+          <div class="status">Starting&hellip;</div>
+        </div>
+
+        <div id="screen-login" class="screen hidden">
+          <span class="eyebrow">Welcome back</span>
+          <h1>Sign in to BookHub</h1>
+          <div class="status">Authentication uses your face and voice together. Both checks are required.</div>
+          <div class="auth-screen-buttons">
+            <button class="btn btn-primary" onclick="startLogin()">Sign In with face &amp; voice</button>
+          </div>
+          <div class="auth-alt">New here? <button class="link-btn" onclick="startRegister()">Register with face and voice</button></div>
+          <div id="login-status" class="status"></div>
+        </div>
+
+        <div id="screen-username" class="screen hidden">
+          <h1>Choose a username</h1>
+          <div class="status">This is the name your account will be created under.</div>
+          <input id="username" placeholder="Username" autocomplete="off"
+                 onkeydown="if (event.key === 'Enter') submitUsername()">
+          <div class="auth-screen-buttons">
+            <button id="btn-username" class="btn btn-primary" onclick="submitUsername()">Continue</button>
+            <button class="btn btn-ghost" onclick="show('screen-login')">Back</button>
+          </div>
+          <div id="username-status" class="status error"></div>
+        </div>
+
+        <!-- Loading screen while cameras are found; the photo screen opens with one chosen -->
+        <div id="screen-finding-camera" class="screen hidden">
+          <div class="spinner"></div>
+          <h1>Preparing your camera</h1>
+          <div class="status">Finding your camera&hellip;</div>
+        </div>
+
+        <!-- Stage 1 (camera setup) + Stage 2 (photo capture + review) share this screen -->
+        <div id="screen-photo" class="screen hidden">
+          <div id="photo-step" class="step">Step 1 of 4 &middot; Camera</div>
+          <h1 id="photo-title">Set up your camera</h1>
+          <div id="photo-help" class="status">Pick your camera and center your face in the frame.</div>
+          <div class="device" id="cam-device">
+            <div class="device-row">
+              <span id="cam-dot" class="dot"></span>
+              <select id="cam-select" onchange="switchCamera()" disabled></select>
+              <button class="icon-btn" onclick="refreshCameras()" title="Refresh camera list">&#x21bb;</button>
+            </div>
+            <div id="cam-device-status" class="device-status"></div>
+          </div>
+          <img id="feed" class="feed" alt="camera feed">
+          <div id="count" class="count hidden"></div>
+          <div id="face-status" class="facestatus"></div>
+          <div class="auth-screen-buttons">
+            <button id="btn-snap" class="btn btn-primary" onclick="startCountdown()" disabled>Take picture</button>
+            <button id="btn-cancel-countdown" class="btn btn-ghost hidden" onclick="cancelCountdown()">Cancel</button>
+            <div class="btn-row">
+              <button id="btn-use" class="btn btn-primary hidden" onclick="usePhoto()">Use this photo</button>
+              <button id="btn-retake" class="btn btn-ghost hidden" onclick="retakePhoto()">Retake</button>
+            </div>
+            <button id="btn-photo-back" class="btn btn-ghost" onclick="exitFlow()">Back</button>
+          </div>
+          <div id="camera-status" class="status error"></div>
+        </div>
+
+        <!-- Stage 3: microphone setup + verification -->
+        <div id="screen-mic" class="screen hidden">
+          <div class="step">Step 3 of 4 &middot; Microphone</div>
+          <h1>Set up your microphone</h1>
+          <div class="status">Pick your microphone and speak for a moment to test it.</div>
+          <div class="device">
+            <div class="device-row">
+              <span id="mic-dot" class="dot"></span>
+              <select id="mic-select" onchange="switchMic()" disabled></select>
+              <button class="icon-btn" onclick="refreshMics()" title="Refresh microphone list">&#x21bb;</button>
+            </div>
+            <div id="mic-device-status" class="device-status"></div>
+          </div>
+          <div class="meter" title="Microphone input level"><div id="mic-meter-bar" class="meter-bar"></div></div>
+          <div id="mic-test-status" class="status">Waiting for sound&hellip;</div>
+          <div class="auth-screen-buttons">
+            <button id="btn-mic-continue" class="btn btn-primary" onclick="enterVoice()" disabled>Continue</button>
+            <button class="btn btn-ghost" onclick="showPhotoReview()">Back</button>
+          </div>
+        </div>
+
+        <!-- Stage 4: voice recording -->
+        <div id="screen-voice" class="screen hidden">
+          <div class="step">Step 4 of 4 &middot; Voice</div>
+          <h1>Record your voice</h1>
+          <div class="status">Press record and keep talking until the countdown ends. A voice recording is required.</div>
+          <div id="voice-mic-name" class="device-status"></div>
+          <div class="meter" title="Microphone input level"><div id="voice-meter-bar" class="meter-bar"></div></div>
+          <div id="voice-count" class="count hidden"></div>
+          <div class="row"><span id="voice-state">Voice: not recorded</span></div>
+          <div class="auth-screen-buttons">
+            <button id="btn-record" class="btn btn-primary" onclick="recordVoice()">Record voice</button>
+            <button id="btn-cancel-record" class="btn btn-ghost hidden" onclick="cancelRecording()">Cancel</button>
+            <button id="btn-continue-voice" class="btn btn-primary" onclick="goProcessing()" disabled>Continue</button>
+            <button id="btn-voice-back" class="btn btn-ghost" onclick="enterMicSetup()">Back</button>
+          </div>
+          <div id="voice-status" class="status"></div>
+        </div>
+
+        <div id="screen-processing" class="screen hidden">
+          <div id="proc-spinner" class="spinner"></div>
+          <h1 id="proc-title">Processing</h1>
+          <div id="proc-msg" class="status">Saving and processing your information&hellip;</div>
+          <div id="proc-actions" class="auth-screen-buttons hidden">
+            <button id="proc-retry" class="btn btn-primary" onclick="retryFlow()">Try again</button>
+            <button id="proc-back" class="btn btn-ghost" onclick="exitFlow()">Back to login</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===== Home view (shown only after sign-in) ===== -->
+  <div id="home-view">
+    <div id="screen-dashboard" class="screen hidden">
+      <div class="home-inner">
+        <div class="welcome-row">
+          <h1 class="home-greeting">Welcome back, <span id="home-name">reader</span><span id="home-role-badge" class="role-badge"></span></h1>
+          <p class="home-sub">Here are today's picks, chosen from your purchases and the books you viewed.</p>
+        </div>
+
+        <section class="hero">
+          <div class="hero-left">
+            <div class="hero-eyebrow">Your library</div>
+            <div class="hero-title">Discover your next read</div>
+            <p class="hero-text">Picks tuned to your activity, a catalog to explore, and your balance in one place.</p>
+          </div>
+          <div class="hero-right">
+            <div class="hero-balance-label">Store balance</div>
+            <div class="hero-balance" id="home-balance">$0.00</div>
+            <button class="btn btn-white" disabled title="Deposits are not available in this build">Deposit</button>
+          </div>
+        </section>
+
+        <div class="section-head">
+          <div>
+            <div class="section-title">Top Picks for You</div>
+            <p class="section-sub">Personalized from your purchases and browsing history</p>
+          </div>
+        </div>
+        <div id="recs" class="recs-grid"></div>
+
+        <div class="section-head">
+          <div class="section-title">Browse by category</div>
+        </div>
+        <div id="categories" class="cat-row"></div>
+      </div>
     </div>
-    <div class="meter" title="Microphone input level"><div id="mic-meter-bar" class="meter-bar"></div></div>
-    <div id="mic-test-status" class="status">Waiting for sound&hellip;</div>
-    <button id="btn-mic-continue" onclick="enterVoice()" disabled>Continue</button>
-    <button onclick="showPhotoReview()">Back</button>
-  </div>
-
-  <!-- Stage 4: voice recording -->
-  <div id="screen-voice" class="hidden">
-    <div class="step">Step 4 of 4 &middot; Voice</div>
-    <h1>Record your voice</h1>
-    <div class="status">Press record and keep talking until the countdown ends. A voice recording is required.</div>
-    <div id="voice-mic-name" class="device-status"></div>
-    <div class="meter" title="Microphone input level"><div id="voice-meter-bar" class="meter-bar"></div></div>
-    <div id="voice-count" class="count hidden"></div>
-    <div class="row"><span id="voice-state">Voice: not recorded</span></div>
-    <button id="btn-record" onclick="recordVoice()">Record voice</button>
-    <button id="btn-cancel-record" class="hidden" onclick="cancelRecording()">Cancel</button>
-    <button id="btn-continue-voice" onclick="goProcessing()" disabled>Continue</button>
-    <button id="btn-voice-back" onclick="enterMicSetup()">Back</button>
-    <div id="voice-status" class="status"></div>
-  </div>
-
-  <div id="screen-processing" class="hidden">
-    <h1 id="proc-title">Processing</h1>
-    <div id="proc-spinner" class="spinner"></div>
-    <div id="proc-msg" class="status">Saving and processing your information&hellip;</div>
-    <div id="proc-actions" class="hidden">
-      <button id="proc-retry" onclick="retryFlow()">Try again</button>
-      <button id="proc-back" onclick="exitFlow()">Back to login</button>
-    </div>
-  </div>
-
-  <div id="screen-dashboard" class="hidden">
-    <h1>Welcome</h1>
-    <div id="dash-msg" class="status"></div>
-    <button onclick="signOut()">Sign out</button>
   </div>
 
 <script>
@@ -233,8 +543,23 @@ REGISTRATION_HTML = """
   function el(id) { return document.getElementById(id); }
 
   function show(id) {
-    for (const d of document.querySelectorAll('body > div')) d.classList.add('hidden');
+    for (const d of document.querySelectorAll('.screen')) d.classList.add('hidden');
     el(id).classList.remove('hidden');
+    document.body.dataset.view = (id === 'screen-dashboard') ? 'home' : 'auth';
+    updateStepper(id);
+  }
+
+  // Highlight the face/voice phase on the capture screens; hide it elsewhere.
+  function updateStepper(id) {
+    const stepper = el('auth-stepper');
+    if (!stepper) return;
+    const facePhase = (id === 'screen-photo' || id === 'screen-finding-camera');
+    const voicePhase = (id === 'screen-mic' || id === 'screen-voice');
+    const verify = (id === 'screen-processing');
+    stepper.classList.toggle('hidden', !(facePhase || voicePhase || verify));
+    const f = el('step-face'), v = el('step-voice');
+    if (f) f.className = 'auth-step' + (facePhase ? ' current' : (voicePhase || verify ? ' done' : ''));
+    if (v) v.className = 'auth-step' + (voicePhase || verify ? ' current' : '');
   }
 
   // Bridge may not be ready yet; never throw out of a call.
@@ -435,7 +760,7 @@ REGISTRATION_HTML = """
   // ---- boot / reconcile UI to the real session ----
   async function init() {
     const who = await callAuth('whoami');
-    if (who.ok && who.authenticated) { renderDashboard(who); show('screen-dashboard'); }
+    if (who.ok && who.authenticated) { enterHome(who); }
     else { show('screen-login'); }
   }
   if (window.pywebview) { init(); }
@@ -779,7 +1104,7 @@ REGISTRATION_HTML = """
       if (res.ok) { await callAuth('logout'); }
       return;
     }
-    if (res.ok) { renderDashboard(res); show('screen-dashboard'); return; }
+    if (res.ok) { await enterHome(); return; }
     showProcessingError(res);
   }
 
@@ -815,12 +1140,100 @@ REGISTRATION_HTML = """
     enterPhoto(flow);
   }
 
-  // ---- dashboard (protected) ----
-  function renderDashboard(who) {
-    const label = who.name ? who.name : 'user #' + who.user_id;
-    el('dash-msg').textContent =
-      'Signed in as ' + label + ' (' + who.role + ', user #' + who.user_id + ')';
+  // ---- home (protected) ----
+  const COVER_GRADS = [
+    ['#6366f1', '#4338ca'], ['#0ea5e9', '#0369a1'], ['#10b981', '#047857'],
+    ['#f59e0b', '#b45309'], ['#ec4899', '#be185d'], ['#8b5cf6', '#6d28d9'],
+  ];
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+  function formatMoney(cents) { return '$' + (Number(cents || 0) / 100).toFixed(2); }
+  function initials(name) {
+    const parts = String(name || '').trim().split(/\\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+  }
+  function roleLabel(role) {
+    return ({ VS: 'Visitor', RC: 'Member', VC: 'VIP Customer', SU: 'Admin' })[role] || 'Member';
+  }
+
+  function catalogApi() {
+    return (window.pywebview && window.pywebview.api && window.pywebview.api.catalog) || null;
+  }
+  async function callCatalog(method, ...args) {
+    const api = catalogApi();
+    if (!api) return { ok: false };
+    try { return await api[method](...args); } catch (e) { return { ok: false }; }
+  }
+
+  // Resolve the home view: real name, role, and balance from the backend session,
+  // then the real (possibly empty) catalog recommendations.
+  async function enterHome(who) {
+    if (!who) who = await callAuth('whoami');
+    if (!(who.ok && who.authenticated)) { show('screen-login'); return; }
+    renderHome(who);
+    show('screen-dashboard');
+    loadRecommendations(who);
+  }
+
+  function renderHome(who) {
+    const name = who.name ? who.name : ('user #' + who.user_id);
+    el('home-name').textContent = name;
+    el('nav-user-name').textContent = name;
+    el('nav-avatar').textContent = initials(name);
+    const badge = el('home-role-badge');
+    badge.textContent = roleLabel(who.role);
+    badge.classList.toggle('vip', who.role === 'VC');
+    el('home-balance').textContent = formatMoney(who.balance);
+  }
+
+  function bookCard(book, i) {
+    const grad = COVER_GRADS[((book.book_id || i) % COVER_GRADS.length + COVER_GRADS.length) % COVER_GRADS.length];
+    const rating = (book.avg_rating != null)
+      ? '<span class="book-rating">&#9733; ' + Number(book.avg_rating).toFixed(1) + '</span>' : '';
+    const cat = book.category ? '<span class="book-tag">' + escapeHtml(book.category) + '</span>' : '';
+    return '' +
+      '<div class="book-card">' +
+        '<div class="book-cover" style="background:linear-gradient(150deg,' + grad[0] + ',' + grad[1] + ')">' +
+          '<span class="book-rank">#' + (i + 1) + ' Pick</span>' +
+          '<span class="book-cover-title">' + escapeHtml(book.title) + '</span>' +
+        '</div>' +
+        '<div class="book-body">' +
+          '<div class="book-title">' + escapeHtml(book.title) + '</div>' +
+          '<div class="book-author">by ' + escapeHtml(book.author) + '</div>' +
+          '<div class="book-meta">' + rating + cat + '</div>' +
+          '<div class="book-foot">' +
+            '<span class="book-price">' + formatMoney(book.price_cents) + '</span>' +
+            '<button class="btn btn-soft" disabled title="Book details are not available in this build">View Details</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  async function loadRecommendations(who) {
+    const recs = el('recs');
+    recs.innerHTML = '<div class="empty-state"><div class="empty-sub">Loading recommendations&hellip;</div></div>';
+    const user = { role: who.role, user_id: who.user_id };
+    const r = await callCatalog('top_picks', user);
+    const books = (r && r.ok && Array.isArray(r.books)) ? r.books : [];
+    if (books.length) {
+      recs.innerHTML = books.map(bookCard).join('');
+    } else {
+      recs.innerHTML =
+        '<div class="empty-state">' +
+          '<div class="empty-title">No recommendations yet</div>' +
+          '<div class="empty-sub">Your personalized picks appear here once the catalog has books and you start browsing.</div>' +
+        '</div>';
+    }
+    const c = await callCatalog('categories');
+    const cats = (c && c.ok && Array.isArray(c.categories)) ? c.categories : [];
+    el('categories').innerHTML = cats.length
+      ? cats.map((cat) => '<span class="cat-chip">' + escapeHtml(cat) + '</span>').join('')
+      : '<span class="cat-chip" style="color:var(--ink-400)">No categories yet</span>';
+  }
+
   async function signOut() {
     await callAuth('logout');
     show('screen-login');

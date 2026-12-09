@@ -18,14 +18,15 @@ with `error` on failure and any extra data on success.
 """
 
 from smart_bookstore.auth.controller import AuthController
+from smart_bookstore.catalog.controller import CatalogController
 from smart_bookstore.moderation.controller import ModerationController
 
 
 class AppApi:
     def __init__(self) -> None:
         self.auth = AuthController()  # S1, Rasul
+        self.catalog = CatalogController()  # S2, Thierno (read-only: Home recommendations)
         # Each owner wires their subsystem here, e.g.:
-        # self.catalog = CatalogController()  # S2, Thierno
         # self.txn = TransactionController()  # S3, Dair
         self.moderation = ModerationController()  # S4, Bryant
         # self.rag = RagController()  # S5, Rosina
