@@ -292,6 +292,9 @@ REGISTRATION_HTML = """
     padding: 9px 16px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
     font-size: 13.5px; font-weight: 600; color: var(--ink-700);
   }
+  button.cat-chip { font-family: inherit; cursor: pointer; }
+  button.cat-chip:hover { border-color: var(--brand-500); color: var(--brand-700); }
+  #home-catalog-error:empty { display: none; }
 
   .empty-state {
     grid-column: 1 / -1; border: 1px dashed #cbd5e1; border-radius: var(--radius-md); background: #fff;
@@ -509,6 +512,7 @@ REGISTRATION_HTML = """
           </div>
         </div>
         <div id="recs" class="recs-grid"></div>
+        <p id="home-catalog-error" class="status error" role="alert"></p>
 
         <div class="section-head">
           <div class="section-title">Browse by category</div>
@@ -1194,6 +1198,7 @@ REGISTRATION_HTML = """
     const rating = (book.avg_rating != null)
       ? '<span class="book-rating">&#9733; ' + Number(book.avg_rating).toFixed(1) + '</span>' : '';
     const cat = book.category ? '<span class="book-tag">' + escapeHtml(book.category) + '</span>' : '';
+    const unavailable = el('catalog-details') ? '' : ' disabled title="Book details are not available in this build"';
     return '' +
       '<div class="book-card">' +
         '<div class="book-cover" style="background:linear-gradient(150deg,' + grad[0] + ',' + grad[1] + ')">' +
@@ -1206,7 +1211,8 @@ REGISTRATION_HTML = """
           '<div class="book-meta">' + rating + cat + '</div>' +
           '<div class="book-foot">' +
             '<span class="book-price">' + formatMoney(book.price_cents) + '</span>' +
-            '<button class="btn btn-soft" disabled title="Book details are not available in this build">View Details</button>' +
+            '<button type="button" class="btn btn-soft" data-catalog-book-id="' + escapeHtml(book.book_id) +
+              '" aria-label="View details for ' + escapeHtml(book.title) + '"' + unavailable + '>View Details</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1214,6 +1220,7 @@ REGISTRATION_HTML = """
 
   async function loadRecommendations(who) {
     const recs = el('recs');
+    el('home-catalog-error').textContent = '';
     recs.innerHTML = '<div class="empty-state"><div class="empty-sub">Loading recommendations&hellip;</div></div>';
     const user = { role: who.role, user_id: who.user_id };
     const r = await callCatalog('top_picks', user);
@@ -1229,8 +1236,14 @@ REGISTRATION_HTML = """
     }
     const c = await callCatalog('categories');
     const cats = (c && c.ok && Array.isArray(c.categories)) ? c.categories : [];
+    const canBrowse = Boolean(el('screen-catalog'));
     el('categories').innerHTML = cats.length
-      ? cats.map((cat) => '<span class="cat-chip">' + escapeHtml(cat) + '</span>').join('')
+      ? cats.map((cat) => {
+          const label = escapeHtml(cat);
+          return canBrowse
+            ? '<button type="button" class="cat-chip" data-catalog-category="' + label + '">' + label + '</button>'
+            : '<span class="cat-chip">' + label + '</span>';
+        }).join('')
       : '<span class="cat-chip" style="color:var(--ink-400)">No categories yet</span>';
   }
 

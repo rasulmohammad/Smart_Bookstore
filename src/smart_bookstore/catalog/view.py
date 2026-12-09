@@ -126,18 +126,18 @@ CATALOG_HTML = r"""
       <p id="catalog-error" role="alert"></p>
       <div id="catalog-results" class="recs-grid"></div>
     </main>
-    <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
-      <h2 id="catalog-detail-title"></h2>
-      <p id="catalog-detail-author" class="book-author"></p>
-      <dl>
-        <dt>Category</dt><dd id="catalog-detail-category"></dd>
-        <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
-        <dt>Price</dt><dd id="catalog-detail-price"></dd>
-        <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
-      </dl>
-      <form method="dialog"><button class="btn btn-primary">Close details</button></form>
-    </dialog>
   </section>
+  <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
+    <h2 id="catalog-detail-title"></h2>
+    <p id="catalog-detail-author" class="book-author"></p>
+    <dl>
+      <dt>Category</dt><dd id="catalog-detail-category"></dd>
+      <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
+      <dt>Price</dt><dd id="catalog-detail-price"></dd>
+      <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
+    </dl>
+    <form method="dialog"><button class="btn btn-primary">Close details</button></form>
+  </dialog>
 </template>
 <template id="catalog-card-template">
   <article class="book-card">
@@ -181,20 +181,21 @@ CATALOG_HTML = r"""
     let detailTrigger = null;
 
     async function openBook(bookId, button) {
-      if (opening || details.open || !button.isConnected) return;
+      const origin = button.closest('.screen');
+      if (opening || details.open || !origin || origin.classList.contains('hidden')) return;
       const revision = screenRevision;
+      const notice = origin === screen ? error : el('home-catalog-error');
       opening = true;
       form.inert = true;
       button.disabled = true;
-      error.textContent = '';
+      notice.textContent = '';
       const result = await callCatalog('open_book', bookId);
       opening = false;
       form.inert = false;
       button.disabled = false;
-      if (revision !== screenRevision || screen.classList.contains('hidden')) return;
-      if (!button.isConnected) return;
+      if (revision !== screenRevision || origin.classList.contains('hidden') || !button.isConnected) return;
       if (!result?.ok || !result.book) {
-        error.textContent = result?.error || 'Could not open this book. Please try again.';
+        notice.textContent = result?.error || 'Could not open this book. Please try again.';
         return;
       }
       const book = result.book;
@@ -299,10 +300,13 @@ CATALOG_HTML = r"""
       for (const book of result.books) results.append(bookCard(book));
     }
 
-    async function openCatalog(guest) {
+    async function openCatalog(guest, initialCategory = '') {
       if (opening || details.open) return;
       const revision = ++screenRevision;
       resetForm();
+      const selectedCategory = initialCategory.trim();
+      category.options.length = 1;
+      if (selectedCategory) category.add(new Option(selectedCategory, selectedCategory, false, true));
       screen.toggleAttribute('data-guest', guest);
       back.textContent = guest ? 'Back to sign in' : 'Back to Home';
       show('screen-catalog');
@@ -310,11 +314,10 @@ CATALOG_HTML = r"""
       window.scrollTo(0, 0);
       query.focus();
       search();
-      category.options.length = 1;
       const response = await callCatalog('categories');
       if (revision !== screenRevision || screen.classList.contains('hidden')) return;
       if (!response?.ok || !Array.isArray(response.categories)) return;
-      const seen = new Set();
+      const seen = new Set([selectedCategory.toLowerCase()]);
       for (const name of response.categories) {
         const value = name.trim();
         const key = value.toLowerCase();
@@ -377,7 +380,15 @@ CATALOG_HTML = r"""
       const link = el(id);
       link.replaceWith(makeButton(id, link.textContent.trim(), 'nav-link catalog-nav-link', action));
     }
+    el('recs').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-catalog-book-id]');
+      if (button) openBook(Number(button.dataset.catalogBookId), button);
+    });
     const homeCategories = el('categories');
+    homeCategories.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-catalog-category]');
+      if (button) openCatalog(false, button.dataset.catalogCategory);
+    });
     homeCategories.before(makeButton('catalog-home-browse', 'Browse books', 'link-btn',
       () => openCatalog(false)));
     el('screen-login').append(makeButton('catalog-guest', 'Browse as a visitor', 'link-btn',
