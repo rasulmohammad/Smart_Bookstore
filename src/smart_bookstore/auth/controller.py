@@ -24,7 +24,10 @@ One-time setup (grants the terminal camera access via a main-thread request):
 """
 
 import base64
+import json
 import os
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -42,9 +45,18 @@ from smart_bookstore.storage import JsonStore
 _DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 
 # A login/registration voice sample is a short, fixed-length clip. Resemblyzer
-# resamples internally, so 16 kHz mono is enough and keeps the clip small.
-VOICE_CLIP_SECONDS = 3
+# resamples internally, so 16 kHz mono is enough and keeps the clip small. The
+# backend trims silence before embedding, so the clip must hold enough actual
+# speech to make a stable speaker embedding; 6 s with a continuous utterance is
+# the reliable floor. Shorter clips scored erratically (see the auth log).
+VOICE_CLIP_SECONDS = 6
 VOICE_SAMPLE_RATE = 16000
+
+# Camera indices to probe when discovering devices. OpenCV has no device-list
+# API, so we try to open each index in turn. A small bound keeps discovery quick
+# and avoids flashing every camera's indicator light; it covers a built-in camera
+# plus a few USB ones. Raise it if more simultaneous cameras must be supported.
+MAX_CAMERA_PROBE = 5
 
 
 class AuthController:
@@ -55,11 +67,17 @@ class AuthController:
         self._face: bytes | None = None
         self._voice: bytes | None = None
         self._camera: cv2.VideoCapture | None = None
+        # The camera index the preview opens and the mic device the recorder
+        # uses. Both are chosen in the GUI; the mic defaults to the system input
+        # device (None) until the user picks one.
+        self._camera_index: int = 0
+        self._mic_index: int | None = None
         # cv2.VideoCapture is not thread-safe and pywebview runs each js_api call
         # on a worker thread. This lock serializes read vs release so a preview
         # read can never touch a camera another thread is releasing (SIGSEGV).
         self._camera_lock = threading.Lock()
-        # Serializes recording vs release for the microphone, mirroring the camera.
+        # Serializes microphone stream lifecycle (open, switch, close) across
+        # the worker threads, mirroring the camera lock.
         self._mic_lock = threading.Lock()
         # Guards session state and the single-flight flag below.
         self._state_lock = threading.Lock()
@@ -67,6 +85,24 @@ class AuthController:
         # True while a login or a registration-completion is running, so a second
         # overlapping attempt (rapid clicks, a stale call) is refused, not run.
         self._busy = False
+        # Reused face recognizer for the Stage 1 "is a face in frame?" check, so
+        # the detector loads once rather than per preview poll.
+        self._face_recognizer: FaceRecognizer | None = None
+        # Voice recording state. One input stream stays open while the mic setup
+        # and voice screens are shown; its callback keeps `_record_level` current
+        # for the live meter and, while `_recording` is set, collects frames into
+        # `_record_chunks` until `_record_target` is reached. Polling the level is
+        # then a cheap field read instead of opening the device on every tick,
+        # which previously backed up the bridge and made the meter slow to appear
+        # and recording slow to stop.
+        self._mic_stream = None
+        self._recording = False
+        self._recording_cancelled = False
+        self._record_level = 0.0
+        self._record_chunks: list = []
+        self._record_collected = 0
+        self._record_target = 0
+        self._record_done = threading.Event()
 
     # --- registration ---
 
@@ -91,10 +127,10 @@ class AuthController:
         return {"ok": True}
 
     def open_camera(self) -> dict:
-        """Open the webcam for the live preview."""
+        """Open the currently selected webcam for the live preview."""
         with self._camera_lock:
             if self._camera is None:
-                self._camera = cv2.VideoCapture(0)
+                self._camera = cv2.VideoCapture(self._camera_index)
             opened = self._camera.isOpened()
             if not opened:
                 self._camera.release()
@@ -107,6 +143,79 @@ class AuthController:
             }
         return {"ok": True}
 
+    def list_cameras(self) -> dict:
+        """Discover cameras by trying to open each probe index.
+
+        Enumeration and access are not the same thing: a camera that exists may
+        still fail to deliver frames (in use by another app, failed to start).
+        So each entry's `available` reflects whether we could open it *and* read
+        one frame, not merely that an index responded. Releases the live preview
+        camera first so probing does not fight it; the frontend reopens the
+        chosen one with `select_camera`.
+
+        Returns {ok, devices: [{index, name, available, selected}], selected}.
+        A camera busy in another app usually cannot be opened at all, so it may
+        be absent from the list rather than present-and-unavailable.
+        """
+        self._release_camera()
+        names = _camera_names()
+        devices = []
+        with self._camera_lock:
+            for index in range(MAX_CAMERA_PROBE):
+                opened, read_ok = _probe_camera(index)
+                if not opened:
+                    continue
+                devices.append(
+                    {
+                        "index": index,
+                        "name": names[index] if index < len(names) else f"Camera {index}",
+                        "available": read_ok,
+                        "selected": index == self._camera_index,
+                    }
+                )
+        return {"ok": True, "devices": devices, "selected": self._camera_index}
+
+    def select_camera(self, index: int) -> dict:
+        """Switch to a camera and open it for the preview.
+
+        Releases the previous stream before opening the new one. Reports the
+        real access result so the UI can show a precise state rather than a
+        blank frame: {ok} on success, or {ok: False, error, kind} where kind is
+        "unavailable" (could not open: disconnected or in use) or "init_failed"
+        (opened but sends no video).
+        """
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Invalid camera selection.", "kind": "init_failed"}
+        self._camera_index = index
+        self._release_camera()
+        with self._camera_lock:
+            cam = cv2.VideoCapture(index)
+            opened = cam.isOpened()
+            read_ok = False
+            if opened:
+                read_ok, _ = cam.read()
+            if opened and read_ok:
+                self._camera = cam
+            else:
+                cam.release()
+                self._camera = None
+        if not opened:
+            return {
+                "ok": False,
+                "error": "This camera could not be opened. It may be disconnected "
+                "or in use by another app.",
+                "kind": "unavailable",
+            }
+        if not read_ok:
+            return {
+                "ok": False,
+                "error": "This camera opened but is not sending video. Try another device.",
+                "kind": "init_failed",
+            }
+        return {"ok": True, "index": index}
+
     def preview_frame(self) -> dict:
         """Return the current webcam frame as a base64 JPEG for the live view."""
         frame = self._read_frame()
@@ -118,7 +227,11 @@ class AuthController:
         return {"ok": True, "frame": base64.b64encode(buffer.tobytes()).decode("ascii")}
 
     def capture_face(self) -> dict:
-        """Grab the current frame as the face sample (held until completion)."""
+        """Grab the current frame as the face sample (held until completion).
+
+        Returns the captured image as a base64 PNG so the GUI can show it for
+        review and keep it in memory across steps, without re-reading the camera.
+        """
         frame = self._read_frame()
         if frame is None:
             return {"ok": False, "error": "Could not read from the webcam"}
@@ -126,7 +239,33 @@ class AuthController:
         if not encoded:
             return {"ok": False, "error": "Could not encode the frame"}
         self._face = buffer.tobytes()
-        return {"ok": True}
+        return {"ok": True, "frame": base64.b64encode(self._face).decode("ascii")}
+
+    def check_face(self) -> dict:
+        """Report whether a face is visible in the current preview frame.
+
+        Powers Stage 1 verification: the GUI only enables capture once a face is
+        in frame. Returns {ok, face, available}. `available` is False when the
+        face detector cannot run (the `face` extra is not installed, or the
+        backend failed to load), and the GUI then does not block capture on face
+        presence. Returns {ok: False} when there is no frame to check.
+        """
+        frame = self._read_frame()
+        if frame is None:
+            return {"ok": False}
+        encoded, buffer = cv2.imencode(".png", frame)
+        if not encoded:
+            return {"ok": False}
+        try:
+            face = self._face_detector().detect_face(buffer.tobytes())
+        except (ImportError, OSError, RuntimeError, ValueError):
+            return {"ok": True, "face": False, "available": False}
+        return {"ok": True, "face": face is not None, "available": True}
+
+    def _face_detector(self) -> FaceRecognizer:
+        if self._face_recognizer is None:
+            self._face_recognizer = FaceRecognizer(JsonStore(_DATA_DIR))
+        return self._face_recognizer
 
     def close_camera(self) -> dict:
         self._release_camera()
@@ -135,17 +274,136 @@ class AuthController:
     def capture_voice(self) -> dict:
         """Record a voice sample for registration or login (held until used).
 
-        Returns {ok: True, captured: bool}. When no microphone is available the
+        Returns {ok: True, captured: bool}, with `cancelled: True` added when the
+        user aborted via `cancel_recording`. When no microphone is available the
         clip is None and `captured` is False; the GUI treats that as a failed,
         required step (a voice recording is mandatory, see AGENTS.md Section 4).
         """
+        with self._state_lock:
+            self._recording_cancelled = False
         clip = self._record_clip()
+        with self._state_lock:
+            cancelled = self._recording_cancelled
+            self._recording_cancelled = False
+        if cancelled:
+            self._voice = None
+            return {"ok": True, "captured": False, "cancelled": True}
         self._voice = clip
         return {"ok": True, "captured": clip is not None}
 
-    def close_mic(self) -> dict:
-        self._release_mic()
+    def cancel_recording(self) -> dict:
+        """Abort an in-flight voice recording.
+
+        Sets a flag the record loop checks between blocks; it stops and the clip
+        is discarded. Safe to call when nothing is recording.
+        """
+        with self._state_lock:
+            self._recording_cancelled = True
         return {"ok": True}
+
+    def recording_level(self) -> dict:
+        """The current input level (0..1) while a clip records, for the meter."""
+        return {"ok": True, "level": self._record_level}
+
+    def voice_clip_seconds(self) -> dict:
+        """The fixed clip length, so the GUI can show a matching countdown."""
+        return {"ok": True, "seconds": VOICE_CLIP_SECONDS}
+
+    def close_mic(self) -> dict:
+        self._close_mic_stream()
+        return {"ok": True}
+
+    def list_microphones(self) -> dict:
+        """Discover input devices through PortAudio.
+
+        Lists only devices with at least one input channel, and marks each
+        `available` by asking PortAudio whether it can actually open that device
+        at the clip's rate (enumeration vs. access again). Returns
+        {ok, devices: [{index, name, available, selected}], selected, reason?}.
+        When the voice extra is not installed or PortAudio is unavailable,
+        returns an empty list with reason "no_audio".
+        """
+        with self._mic_lock:
+            try:
+                import sounddevice as sd
+            except (ImportError, OSError):
+                return {"ok": True, "devices": [], "selected": None, "reason": "no_audio"}
+            try:
+                all_devices = sd.query_devices()
+                default_in = _default_input_index(sd)
+            except (sd.PortAudioError, OSError):
+                return {"ok": True, "devices": [], "selected": None, "reason": "no_audio"}
+            if self._mic_index is None:
+                self._mic_index = default_in
+            devices = []
+            for index, dev in enumerate(all_devices):
+                if dev["max_input_channels"] <= 0:
+                    continue
+                selected = index == self._mic_index or (
+                    self._mic_index is None and index == default_in
+                )
+                devices.append(
+                    {
+                        "index": index,
+                        "name": dev["name"],
+                        "available": _mic_usable(sd, index),
+                        "selected": selected,
+                    }
+                )
+        return {"ok": True, "devices": devices, "selected": self._mic_index}
+
+    def select_microphone(self, index: int) -> dict:
+        """Switch the recording input device.
+
+        Closes the current monitoring stream, stores the new index, checks
+        PortAudio can open it at the clip rate, then opens the monitoring stream
+        on the new device. Returns {ok} or {ok: False, error, kind}.
+        """
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Invalid microphone selection.", "kind": "init_failed"}
+        self._close_mic_stream()
+        self._mic_index = index
+        try:
+            import sounddevice as sd
+        except (ImportError, OSError):
+            return {"ok": False, "error": "Audio support is not installed.", "kind": "no_audio"}
+        if not _mic_usable(sd, index):
+            return {
+                "ok": False,
+                "error": "This microphone could not be opened. It may be "
+                "disconnected or in use.",
+                "kind": "unavailable",
+            }
+        # Point PortAudio's default input at the new device too, so no later
+        # call falls back to the previous one after a switch (e.g. AirPods ->
+        # a USB mic). Our own stream passes `device` explicitly as well.
+        try:
+            sd.default.device = (index, sd.default.device[1])
+        except (sd.PortAudioError, ValueError, OSError, TypeError, IndexError):
+            pass
+        if not self._ensure_mic_stream():
+            return {
+                "ok": False,
+                "error": "This microphone could not be opened. It may be "
+                "disconnected or in use.",
+                "kind": "unavailable",
+            }
+        return {"ok": True, "index": index}
+
+    def mic_level(self) -> dict:
+        """The selected mic's current input level (0..1) for the live meter.
+
+        Returns the level the monitoring stream's callback keeps updated, opening
+        that stream on first use. This is a cheap field read, so the frontend can
+        poll it every tick without opening the device each time (which backed up
+        the bridge and made the meter slow to appear). Returns {ok: False} when
+        no usable audio device or stack is present.
+        """
+        if not self._ensure_mic_stream():
+            return {"ok": False}
+        return {"ok": True, "level": self._record_level}
 
     def complete_registration(self) -> dict:
         """Write the account. Both a face and a voice sample are required."""
@@ -302,48 +560,179 @@ class AuthController:
                 self._camera = None
 
     def _record_clip(self) -> bytes | None:
-        """Record a short voice clip and return it as WAV bytes (or None).
+        """Capture a fixed-length clip from the open monitoring stream.
 
-        Returns None when the voice extra is not installed or no input device is
-        present, so login and registration degrade to face-only. Imports are
-        lazy (the base package has no audio stack); `rec` + `wait` finishes and
-        closes the stream, and callers also call `_release_mic` in `finally`,
-        mirroring the camera handling.
+        Arms the stream's callback to collect frames, so capture needs no second
+        device open: it starts at once and stops as soon as the clip is full.
+        Checks the cancel flag before each short wait, so `cancel_recording` can
+        abort it. Returns None when the voice extra/stack is unavailable, the
+        device cannot be opened, or the recording was cancelled, so the mandatory
+        -voice step blocks (no face-only fallback; see AGENTS.md Section 4).
+        """
+        if not self._ensure_mic_stream():
+            return None
+        try:
+            import io
+
+            import numpy as np
+            import soundfile as sf
+        except (ImportError, OSError):
+            return None
+        self._record_chunks = []
+        self._record_collected = 0
+        self._record_target = int(VOICE_CLIP_SECONDS * VOICE_SAMPLE_RATE)
+        self._record_done.clear()
+        self._recording = True
+        try:
+            while True:
+                with self._state_lock:
+                    if self._recording_cancelled:
+                        return None
+                if self._record_done.wait(timeout=0.05):
+                    break
+        finally:
+            self._recording = False
+        chunks = self._record_chunks
+        self._record_chunks = []
+        if not chunks:
+            return None
+        recording = np.concatenate(chunks)[: self._record_target]
+        buffer = io.BytesIO()
+        sf.write(buffer, recording, VOICE_SAMPLE_RATE, format="WAV")
+        return buffer.getvalue()
+
+    def _ensure_mic_stream(self) -> bool:
+        """Open the monitoring stream on the selected mic if it is not open.
+
+        One stream serves both the live meter and clip capture, so the device is
+        opened once per visit to the mic/voice screens rather than on every meter
+        poll. Its callback runs on PortAudio's thread: it keeps `_record_level`
+        current and, while `_recording` is set, collects frames until the clip is
+        full. Returns False when the voice stack is missing or the device cannot
+        be opened.
         """
         with self._mic_lock:
+            if self._mic_stream is not None:
+                return True
             try:
-                import io
-
+                import numpy as np
                 import sounddevice as sd
-                import soundfile as sf
             except (ImportError, OSError):
-                # Voice extra not installed, or PortAudio failed to load.
-                return None
+                return False
+            block = int(0.05 * VOICE_SAMPLE_RATE)
+
+            def callback(indata, frames, time_info, status):
+                chunk = np.array(indata, copy=True)
+                rms = float(np.sqrt(np.mean(np.square(chunk)))) if chunk.size else 0.0
+                self._record_level = min(1.0, rms * 8.0)
+                if self._recording:
+                    self._record_chunks.append(chunk)
+                    self._record_collected += len(chunk)
+                    if self._record_collected >= self._record_target:
+                        self._recording = False
+                        self._record_done.set()
+
             try:
-                devices = sd.query_devices()
-                if not any(d["max_input_channels"] > 0 for d in devices):
-                    return None
-                frames = int(VOICE_CLIP_SECONDS * VOICE_SAMPLE_RATE)
-                recording = sd.rec(
-                    frames, samplerate=VOICE_SAMPLE_RATE, channels=1, dtype="float32"
+                stream = sd.InputStream(
+                    samplerate=VOICE_SAMPLE_RATE,
+                    channels=1,
+                    dtype="float32",
+                    device=self._mic_index,
+                    blocksize=block,
+                    callback=callback,
                 )
-                sd.wait()  # rec + wait completes and closes the stream
-                buffer = io.BytesIO()
-                sf.write(buffer, recording, VOICE_SAMPLE_RATE, format="WAV")
-                return buffer.getvalue()
+                stream.start()
+            except (sd.PortAudioError, OSError, ValueError):
+                return False
+            self._mic_stream = stream
+            return True
+
+    def _close_mic_stream(self) -> None:
+        """Stop and close the monitoring stream, if open."""
+        with self._mic_lock:
+            stream = self._mic_stream
+            self._mic_stream = None
+            self._recording = False
+            self._record_level = 0.0
+            if stream is None:
+                return
+            try:
+                import sounddevice as sd
+            except (ImportError, OSError):
+                return
+            try:
+                stream.stop()
+                stream.close()
             except (sd.PortAudioError, OSError):
-                return None
+                pass
 
     def _release_mic(self) -> None:
-        with self._mic_lock:
-            try:
-                import sounddevice as sd
-            except (ImportError, OSError):
-                return
-            try:
-                sd.stop()
-            except sd.PortAudioError:
-                return
+        self._close_mic_stream()
+
+
+def _probe_camera(index: int) -> tuple[bool, bool]:
+    """Try to open one camera index. Returns (opened, read_one_frame).
+
+    Opening and reading are separate signals: `opened` means the index responded,
+    `read_ok` means it actually delivered a frame. Always releases the handle.
+    """
+    cam = None
+    try:
+        cam = cv2.VideoCapture(index)
+        opened = cam.isOpened()
+        read_ok = False
+        if opened:
+            read_ok, _ = cam.read()
+        return opened, bool(read_ok)
+    except cv2.error:
+        return False, False
+    finally:
+        if cam is not None:
+            cam.release()
+
+
+def _camera_names() -> list[str]:
+    """Best-effort human-readable camera names, indexed to match OpenCV order.
+
+    OpenCV exposes no device names, so on macOS we read them from
+    `system_profiler`. The order usually matches OpenCV's AVFoundation order but
+    is not guaranteed; a mismatch only affects the label, never which device is
+    opened. Returns [] on any other platform or on failure, and the caller falls
+    back to "Camera N".
+    """
+    if sys.platform != "darwin":
+        return []
+    try:
+        out = subprocess.run(
+            ["system_profiler", "-json", "SPCameraDataType"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        data = json.loads(out.stdout)
+        return [c.get("_name", "") for c in data.get("SPCameraDataType", [])]
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError):
+        return []
+
+
+def _default_input_index(sd) -> int | None:
+    """The system default input device index, or None if there is not one."""
+    default = getattr(sd.default, "device", None)
+    if isinstance(default, (list, tuple)) and default:
+        value = default[0]
+        if isinstance(value, int) and value >= 0:
+            return value
+    return None
+
+
+def _mic_usable(sd, index: int) -> bool:
+    """Whether PortAudio can open this input device at the clip's rate."""
+    try:
+        sd.check_input_settings(device=index, channels=1, samplerate=VOICE_SAMPLE_RATE)
+        return True
+    except (sd.PortAudioError, ValueError, OSError):
+        return False
 
 
 def _login_error(message: str) -> dict:

@@ -18,7 +18,7 @@ from smart_bookstore.storage import JsonStore
 
 # Cosine similarity above which two clips are treated as the same speaker.
 # Tune on real data; 0.75 is a reasonable start for a d-vector encoder.
-VOICE_MATCH_THRESHOLD = 0.75
+VOICE_MATCH_THRESHOLD = 0.70
 
 
 @dataclass(frozen=True)
