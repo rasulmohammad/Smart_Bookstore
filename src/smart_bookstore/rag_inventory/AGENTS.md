@@ -42,6 +42,8 @@ Source documents: `documents/<level>/*.md` at the repo root (see `documents/READ
   including financial answers. A role comes from `users.json`, never from the page.
 - **Labels:** "answered via RAG" (store documents or FinanceReport), "answered via LLM"
   (model alone), or "offline: closest store document" (Ollama not running).
+- **Balance:** "What's my balance?" (and similar) is answered from the signed-in user's own
+  `balance` in `users.json`, without the model. Visitors are asked to sign in.
 - **Relevance:** a passage counts when its similarity is at least `MIN_SCORE` (0.55,
   measured on our documents) and the model does not reply `NO_ANSWER`.
 - **Removing a book** sets `is_active` to false. Auto-prune skips to-order books and books

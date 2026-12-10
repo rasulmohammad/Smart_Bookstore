@@ -127,3 +127,48 @@ def test_is_local_question(assistant):
     assert assistant.is_local_question("sign in with face") is True
     assert assistant.is_local_question("vip discount") is False
     assert assistant.is_local_question("vip discount", max_level=3) is True
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What's my balance?",
+        "what is my current balance",
+        "How much is my store balance?",
+        "Can you check my balance please",
+        "How much money do I have?",
+        "balance?",
+    ],
+)
+def test_balance_question_reads_the_users_own_record(assistant, ollama, question):
+    result = assistant.handle_query({"user_id": 2, "role": "RC", "balance": 123456}, question)
+
+    assert result == {
+        "answer": "Your balance is $1,234.56.",
+        "source": SOURCE_RAG,
+        "sources": ["Your account"],
+    }
+    assert ollama.prompts == []
+
+
+def test_negative_balance_gets_a_hint_and_works_offline(assistant, ollama):
+    ollama.online = False
+    result = assistant.handle_query({"user_id": 2, "role": "RC", "balance": -100}, "my balance")
+    assert result["answer"] == (
+        "Your balance is -$1.00. It is below $0.00, so add money from the Balance page."
+    )
+
+
+def test_visitor_is_asked_to_sign_in_for_a_balance(assistant):
+    result = assistant.handle_query({"role": "VS"}, "What's my balance?")
+    assert result == {"answer": "Sign in to see your balance.", "source": None, "sources": []}
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["How do I add money to my balance?", "What happens if my balance goes negative?"],
+)
+def test_questions_about_how_balances_work_go_to_the_documents(assistant, ollama, question):
+    result = assistant.handle_query({"user_id": 2, "role": "RC", "balance": 500}, question)
+    assert "Your balance is" not in result["answer"]
+    assert ollama.prompts

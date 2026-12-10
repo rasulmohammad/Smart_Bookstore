@@ -4,6 +4,7 @@ Every answer is labeled with where it came from:
   - "answered via RAG": built from the store's own documents or financial data.
   - "answered via LLM": the local model answered alone, because no document covered it.
 Financial questions are answered from S3's FinanceReport, and only for the Super-User.
+"What's my balance?" is answered from the signed-in user's own User record.
 If Ollama is not running, the closest document section is shown instead, matched by words.
 """
 
@@ -44,6 +45,17 @@ _FINANCE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _DATE_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+# Asking for the value, not how balances work: "How do I add money to my balance?" and
+# "What happens if my balance goes negative?" go to the documents instead.
+_BALANCE_PATTERN = re.compile(
+    r"\b(what'?s|what is|how much is|check|show|tell me)\b.{0,20}?"
+    r"\bmy (current |store |account )?balance\b"
+    r"|\bhow much (money )?(do i have|have i got|is (left )?in my account)\b"
+    r"|^\s*(my )?balance\s*\??\s*$",
+    re.IGNORECASE,
+)
+SIGN_IN_FOR_BALANCE = "Sign in to see your balance."
+BALANCE_SOURCE = "Your account"
 
 _RAG_PROMPT = """You are the help assistant inside the Smart Bookstore desktop app.
 Answer the question using only the store information below. Be brief and friendly.
@@ -114,6 +126,8 @@ class RagAssistant:
         """Answer `text` for `user`, whose `role` decides what may be revealed."""
         role = user.get("role", "VS")
         question = text.strip()
+        if _BALANCE_PATTERN.search(question):
+            return self._balance_answer(user)
         if _FINANCE_PATTERN.search(question):
             if not self._policy.is_allowed(role, "finance"):
                 return _answer(ACCESS_DENIED, None)
@@ -169,6 +183,19 @@ class RagAssistant:
             return _answer(facts, SOURCE_OFFLINE, ["Financial report"])
         # The exact figures are always shown, in case the model rounded or changed them.
         return _answer(f"{reply}\n\n{facts}", SOURCE_RAG, ["Financial report"])
+
+    def _balance_answer(self, user: dict) -> Answer:
+        """Read the balance from the user's own record.
+
+        The model is not used, so the amount is always exact and works with Ollama off.
+        """
+        balance = user.get("balance")
+        if user.get("user_id") is None or type(balance) is not int:
+            return _answer(SIGN_IN_FOR_BALANCE, None)
+        text = f"Your balance is {_money(balance)}."
+        if balance < 0:
+            text += " It is below $0.00, so add money from the Balance page."
+        return _answer(text, SOURCE_RAG, [BALANCE_SOURCE])
 
     def _offline_answer(self, question: str, level: int) -> Answer:
         matches = self._index.match_keywords(question, 1, max_level=level)
