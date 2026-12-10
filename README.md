@@ -33,6 +33,46 @@ uv run python -m smart_bookstore.seed
 uv run python -c "import cv2; c=cv2.VideoCapture(0); print(c.isOpened()); c.release()"
 ```
 
+## Record 10 voice clips for each account (required)
+
+Do this once for every new account, before you use the account. If you skip it, voice
+sign-in can fail often.
+
+Registration in the app saves only one 6-second voice clip. One clip is not enough to
+recognize your voice well, because it depends on that one moment: the room noise, the
+distance to the mic and how you spoke. This command records 10 more clips and adds them
+to your account.
+
+How the clips work:
+
+- Each clip is 6 seconds of speech at 16 kHz, the same as in the app.
+- The model matches how your voice sounds, not the words. Say anything, and say
+  something a little different in each clip.
+- Each clip is saved as a list of numbers that describes your voice. At sign-in, the app
+  compares your new recording with every saved clip and uses the closest one. More good
+  clips give the app more chances to find a close match.
+- `--add` keeps the clip from registration and adds the new ones to it.
+
+Steps:
+
+1. Start the app (see the next section), click **Register with face and voice** and finish
+   registration. Then close the app.
+2. In macOS **System Settings > Sound > Input**, select the microphone you will use to sign
+   in. The command records from this default microphone, not the one selected in the app.
+3. Find your user id, then record the 10 clips. For each clip, press Enter and speak for 6
+   seconds.
+
+   ```sh
+   cd ~/Smart_Bookstore
+   uv run python -m smart_bookstore.auth.record_voice                         # lists users and ids
+   uv run python -m smart_bookstore.auth.record_voice <user_id> --add --clips 10
+   ```
+
+4. Start the app again and sign in with face and voice.
+
+Record the clips in the same room and with the same microphone that you will use to sign
+in.
+
 ## Every time you start the app
 
 ```sh
