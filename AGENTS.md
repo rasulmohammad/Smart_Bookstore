@@ -51,6 +51,9 @@ only when an agent works in that folder. The map:
 | S4 | Content Moderation & Community Reviews | Bryant | `src/smart_bookstore/moderation` |
 | S5 | RAG Intelligence & Inventory Administration | Rosina | `src/smart_bookstore/rag_inventory` |
 
+The creative feature, Achievement Badges (UC-14, owner: Rasul), lives in
+`src/smart_bookstore/badges` and has its own `AGENTS.md`.
+
 Class and method names come from `docs/design/section1/gen_class_diagrams.py`, which draws
 every class diagram in Sections 1.2 to 1.7. The exact signatures for each subsystem are in
 that subsystem's `AGENTS.md`. If your pseudo-code or code uses a different name, either
@@ -80,6 +83,8 @@ changes their own folder:
 | InventoryManager (S5) | `BrowseTracker.least_viewed(n)` (S2) | Find rarely viewed books to prune |
 | InventoryManager (S5) | `OrderListPolicy.get_to_order()` (S4) | Do not prune books on the to-order list |
 | AuthController (S1) | `TransactionController.deposit(user_id, amount_cents)` (S3), injected by `AppApi` | A suspended user deposits (UC-08) |
+| BadgeService (Badges) | `OrderHistory.get_orders(user_id)` (S3) | Purchase badges |
+| BadgeService (Badges) | `BrowseTracker.get_history(user_id)` (S2) | Window Shopper badge |
 
 ## 4. Decisions already made
 

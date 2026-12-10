@@ -1,0 +1,36 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName Arial
+title 1.8  Achievement Badges (creative feature)
+
+class BadgeController {
+  list_badges()
+  images()
+}
+class BadgeService {
+  get_badges(user_id)
+  progress(user_id)
+  remove_badge(user_id, slug)
+}
+class OrderHistory <<S3>> {
+  get_orders(user_id)
+}
+class BrowseTracker <<S2>> {
+  get_history(user_id)
+}
+class BadgeAward <<entity>> {
+  user_id
+  badge_id
+  earned_at
+}
+
+BadgeController --> BadgeService : asks
+BadgeService --> BadgeAward : saves
+BadgeService ..> OrderHistory : reads purchases
+BadgeService ..> BrowseTracker : reads views
+note bottom of BadgeService
+  Also reads users.json, books.json
+  and reviews.json through JsonStore.
+end note
+@enduml

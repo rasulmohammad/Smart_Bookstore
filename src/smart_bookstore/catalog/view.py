@@ -45,6 +45,7 @@ CATALOG_HTML = r"""
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); margin-top: 10px;
     }
     #catalog-results .book-card { border-left: 4px solid var(--brand-600); }
+    #catalog-results .book-cover-img { height: 260px; }
     #catalog-results .book-title { overflow-wrap: anywhere; }
     #catalog-results .book-foot { flex-wrap: wrap; gap: 10px; }
     #catalog-details {
@@ -59,6 +60,9 @@ CATALOG_HTML = r"""
     #catalog-details dt { color: var(--ink-600); }
     #catalog-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     #catalog-details form { display: flex; justify-content: flex-end; }
+    #catalog-detail-cover {
+      height: 220px; object-fit: contain; object-position: center; margin-bottom: 16px;
+    }
     #catalog-details h2 { overflow-wrap: anywhere; }
     #catalog-guest { display: block; margin: 10px auto 0; }
     #home-nav .catalog-nav-link { border: 0; background: transparent; font-family: inherit; }
@@ -126,27 +130,31 @@ CATALOG_HTML = r"""
       <p id="catalog-error" role="alert"></p>
       <div id="catalog-results" class="recs-grid"></div>
     </main>
+    <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
+      <img id="catalog-detail-cover" class="book-cover-img" alt="" hidden>
+      <h2 id="catalog-detail-title"></h2>
+      <p id="catalog-detail-author" class="book-author"></p>
+      <dl>
+        <dt>Category</dt><dd id="catalog-detail-category"></dd>
+        <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
+        <dt>Price</dt><dd id="catalog-detail-price"></dd>
+        <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
+        <dt>Rating</dt><dd id="catalog-detail-rating" class="book-rating"></dd>
+      </dl>
+      <form method="dialog"><button class="btn btn-primary">Close details</button></form>
+    </dialog>
   </section>
-  <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
-    <h2 id="catalog-detail-title"></h2>
-    <p id="catalog-detail-author" class="book-author"></p>
-    <dl>
-      <dt>Category</dt><dd id="catalog-detail-category"></dd>
-      <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
-      <dt>Price</dt><dd id="catalog-detail-price"></dd>
-      <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
-    </dl>
-    <form method="dialog"><button class="btn btn-primary">Close details</button></form>
-  </dialog>
 </template>
 <template id="catalog-card-template">
   <article class="book-card">
+    <img class="book-cover-img" alt="" loading="lazy" hidden>
     <div class="book-body">
       <h3 class="book-title"></h3>
       <p class="book-author"></p>
       <div class="book-meta">
         <span class="book-tag"></span>
         <span class="book-year book-author"></span>
+        <span class="book-rating"></span>
       </div>
       <div class="book-foot">
         <span class="book-price"></span>
@@ -180,6 +188,18 @@ CATALOG_HTML = r"""
     let opening = false;
     let detailTrigger = null;
 
+    function showCover(img, book) {
+      img.hidden = !book.cover_url;
+      if (book.cover_url) img.src = book.cover_url;
+      else img.removeAttribute('src');
+    }
+
+    function stars(rating) {
+      if (rating === null || rating === undefined) return '';
+      const full = Math.round(rating);
+      return '\u2605'.repeat(full) + '\u2606'.repeat(5 - full) + ' ' + Number(rating).toFixed(1);
+    }
+
     async function openBook(bookId, button) {
       const origin = button.closest('.screen');
       if (opening || details.open || !origin || origin.classList.contains('hidden')) return;
@@ -206,12 +226,17 @@ CATALOG_HTML = r"""
       el('catalog-detail-price').textContent = formatMoney(book.price_cents);
       el('catalog-detail-stock').textContent = book.stock > 0
         ? book.stock + ' in stock' : 'Out of stock';
+      showCover(el('catalog-detail-cover'), book);
+      el('catalog-detail-rating').textContent = stars(book.avg_rating) || 'No ratings yet';
       detailTrigger = button;
+      details.dataset.bookId = String(book.book_id);
       details.showModal();
     }
 
     function bookCard(book) {
       const card = cardTemplate.content.cloneNode(true);
+      showCover(card.querySelector('.book-cover-img'), book);
+      card.querySelector('.book-rating').textContent = stars(book.avg_rating);
       card.querySelector('.book-title').textContent = book.title;
       card.querySelector('.book-author').textContent = book.author;
       card.querySelector('.book-tag').textContent = book.category;

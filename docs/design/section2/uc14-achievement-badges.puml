@@ -1,0 +1,42 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #2F4F8F
+skinparam SequenceLifeLineBorderColor #2F4F8F
+skinparam SequenceGroupBorderColor #2F4F8F
+skinparam SequenceGroupHeaderFontColor #2F4F8F
+skinparam ParticipantBorderColor #2F4F8F
+skinparam ParticipantFontColor #FFFFFF
+skinparam DatabaseBorderColor #A0522D
+skinparam DatabaseBackgroundColor #FDE9D9
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #BDBDBD
+hide footbox
+title UC-14  Achievement Badges
+
+actor "Customer (RC/VC)" as U
+participant "Badges Screen" as GUI #607D8B
+participant "BadgeController\n(Badges)" as BC #1E88E5
+participant "BadgeService\n(Badges)" as BS #1E88E5
+database "orders / books / reviews /\nbrowse_log / users .json" as DB
+database "badge_awards.json" as AW
+
+U -> GUI : buy, review or view a book,\nor open the Badges tab
+GUI -> BC : list_badges()
+BC -> BC : take the user from the session
+alt visitor or Super-User
+  BC --> GUI : refused, no Badges tab
+else member or VIP
+  BC -> BS : get_badges(user_id)
+  BS -> DB : read the user's activity
+  BS -> AW : read earned badges
+  opt a rule is newly met
+    BS -> AW : save badge and earned date
+    GUI --> U : "Badge earned!" pop-up
+  end
+  BS --> GUI : 14 badges with progress
+  GUI --> U : earned in color, locked in grey
+end
+@enduml

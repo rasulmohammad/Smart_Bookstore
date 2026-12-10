@@ -39,6 +39,15 @@ def _fail(message: str) -> Result:
     return {"ok": False, "error": message}
 
 
+def _describe(entry_type: str, title: str | None) -> str:
+    """Return the text shown for a ledger entry in the history table."""
+    if entry_type == "deposit":
+        return "Deposit"
+    if entry_type == "fine":
+        return "Overdraft fine"
+    return f"Purchase: {title}" if title else "Purchase"
+
+
 def _to_int(value: object) -> int | None:
     """Return `value` as an int if it is an int or a string of digits, else None."""
     if isinstance(value, bool):
@@ -151,11 +160,22 @@ class TransactionController:
 
     @_safe
     def get_history(self, user_id: int | str) -> Result:
-        """Return the user's ledger entries, newest first."""
+        """Return the user's ledger entries, newest first, each with a `description`."""
         user_number = _to_int(user_id)
         if user_number is None:
             return _fail("Invalid user ID.")
-        entries = [e for e in self._ledger.get_entries() if e["user_id"] == user_number]
+
+        orders: list[dict[str, Any]] = self._store.read("orders", default=[])
+        books: list[dict[str, Any]] = self._store.read("books", default=[])
+        book_by_order = {o["order_id"]: o["book_id"] for o in orders}
+        title_by_book = {b["book_id"]: b["title"] for b in books}
+
+        entries = []
+        for entry in self._ledger.get_entries():
+            if entry["user_id"] != user_number:
+                continue
+            title = title_by_book.get(book_by_order.get(entry["order_id"]))
+            entries.append({**entry, "description": _describe(entry["type"], title)})
         return {"ok": True, "entries": list(reversed(entries))}
 
     @_safe

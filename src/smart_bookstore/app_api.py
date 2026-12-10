@@ -18,8 +18,10 @@ with `error` on failure and any extra data on success.
 """
 
 from smart_bookstore.auth.controller import AuthController
+from smart_bookstore.badges.controller import BadgeController
 from smart_bookstore.catalog.controller import CatalogController
 from smart_bookstore.moderation.controller import ModerationController
+from smart_bookstore.rag_inventory.controller import RagController
 from smart_bookstore.transactions.controller import TransactionController
 
 
@@ -31,6 +33,11 @@ class AppApi:
             current_user_id=lambda: self.auth.whoami().get("user_id"),
         )
         # Each owner wires their subsystem here, e.g.:
-        # self.txn = TransactionController()  # S3, Dair
+        self.txn = TransactionController()  # S3, Dair
         self.moderation = ModerationController()  # S4, Bryant
-        # self.rag = RagController()  # S5, Rosina
+        self.badges = BadgeController(
+            current_user_id=lambda: self.auth.whoami().get("user_id"),
+        )
+        self.rag = RagController(  # S5, Rosina
+            current_user_id=lambda: self.auth.whoami().get("user_id"),
+        )

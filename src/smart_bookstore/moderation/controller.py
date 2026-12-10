@@ -36,8 +36,8 @@ class ModerationController:
 
         try:
             result = self._get_review_service().submit_review(
-                str(user).strip(),
-                str(book).strip(),
+                int(str(user).strip()),
+                int(str(book).strip()),
                 int(rating),
                 comment.strip(),
             )
@@ -60,7 +60,7 @@ class ModerationController:
 
         try:
             reviews = self._get_review_service().get_reviews(
-                str(book_id).strip()
+                int(str(book_id).strip())
             )
             return {"ok": True, "reviews": reviews}
         except (ValueError, TypeError, KeyError, ImportError, AttributeError, RuntimeError) as err:
