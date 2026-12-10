@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -261,7 +262,9 @@ def test_archive_org_paths(cover_id, path):
 
 
 def test_a_cover_missing_from_archive_org_is_asked_of_open_library(tmp_path, monkeypatch):
-    asked = fake_download(monkeypatch, lambda url: not_found(url) if "archive.org" in url else JPEG)
+    asked = fake_download(
+        monkeypatch, lambda url: not_found(url) if urlsplit(url).hostname == "archive.org" else JPEG
+    )
 
     seed.download_covers(tmp_path)
 
@@ -278,7 +281,7 @@ def test_a_busy_server_is_tried_again_but_never_sends_us_to_the_covers_api(tmp_p
     seed.download_covers(tmp_path)
 
     assert len(asked) == 10  # 5 books, 2 tries each, then give up
-    assert all("archive.org" in url for url in asked)
+    assert all(urlsplit(url).hostname == "archive.org" for url in asked)
     assert not list((tmp_path / "covers").iterdir())
 
 
