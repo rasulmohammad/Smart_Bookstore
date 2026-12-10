@@ -16,6 +16,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from smart_bookstore.storage import JsonStore
@@ -178,7 +179,7 @@ def _download_cover(cover_id: int) -> bytes | None:
         try:
             picture = _fetch(url)
         except HTTPError as error:
-            if error.code == 404 and "archive.org" in url:
+            if error.code == 404 and urlsplit(url).hostname == "archive.org":
                 url = f"https://covers.openlibrary.org/b/id/{cover_id}-M.jpg?default=false"
         except OSError:
             pass
