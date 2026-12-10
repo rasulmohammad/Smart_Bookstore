@@ -186,3 +186,12 @@ def test_developer_mode_comes_from_the_environment(store, ollama, documents, ses
     assert make_controller(store, ollama, documents, session, None)._dev_mode is False
     monkeypatch.delenv("SMART_BOOKSTORE_DEV")
     assert make_controller(store, ollama, documents, session, None)._dev_mode is False
+
+
+def test_balance_comes_from_users_json_for_the_signed_in_user(controller, session, store):
+    store.write("users", [{"user_id": 2, "role": "RC", "status": "Active", "balance": 2550}])
+    session["user_id"] = 2
+    assert controller.ask("What's my balance?")["answer"] == "Your balance is $25.50."
+
+    session["user_id"] = None
+    assert controller.ask("What's my balance?")["answer"] == "Sign in to see your balance."
