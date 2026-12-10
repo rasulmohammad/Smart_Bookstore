@@ -49,9 +49,15 @@ CATALOG_HTML = r"""
     #catalog-results .book-title { overflow-wrap: anywhere; }
     #catalog-results .book-foot { flex-wrap: wrap; gap: 10px; }
     #catalog-details {
-      width: min(420px, calc(100% - 32px)); padding: 24px;
-      color: var(--ink-900); background: var(--card); border: 1px solid var(--line);
-      border-radius: var(--radius); box-shadow: var(--shadow-md);
+      width: min(560px, calc(100% - 32px));
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 24px;
+      color: var(--ink-900);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
     }
     #catalog-details::backdrop { background: rgba(15, 23, 42, .52); }
     #catalog-details dl {
@@ -59,7 +65,84 @@ CATALOG_HTML = r"""
     }
     #catalog-details dt { color: var(--ink-600); }
     #catalog-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-    #catalog-details form { display: flex; justify-content: flex-end; }
+    #catalog-details > form {
+      display: flex;
+      justify-content: flex-end;
+    }
+    
+    /* Review section */
+    #catalog-review-section {
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+    }
+    
+    #catalog-review-section h3 {
+      margin-top: 0;
+      margin-bottom: 14px;
+    }
+    
+    .catalog-review-form {
+      display: grid;
+      gap: 10px;
+    }
+    
+    .catalog-review-form label {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    
+    .catalog-review-form input,
+    .catalog-review-form select,
+    .catalog-review-form textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--card);
+      color: var(--ink-900);
+      font: inherit;
+      font-size: 14px;
+    }
+    
+    .catalog-review-form textarea {
+      min-height: 90px;
+      resize: vertical;
+    }
+    
+    .catalog-review-form button {
+      justify-self: start;
+    }
+    
+    #catalog-review-status {
+      min-height: 20px;
+      margin: 8px 0;
+      color: var(--ink-600);
+      font-size: 13px;
+    }
+    
+    #catalog-detail-reviews {
+      margin-top: 12px;
+    }
+    
+    #catalog-detail-reviews .review {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    
+    #catalog-detail-reviews .review p {
+      margin-bottom: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    
+    #catalog-detail-reviews .empty {
+      color: var(--ink-600);
+      font-size: 14px;
+    }
     #catalog-detail-cover {
       height: 220px; object-fit: contain; object-position: center; margin-bottom: 16px;
     }
@@ -131,9 +214,13 @@ CATALOG_HTML = r"""
       <div id="catalog-results" class="recs-grid"></div>
     </main>
     <dialog id="catalog-details" aria-labelledby="catalog-detail-title">
+    
+      <!-- Book information -->
       <img id="catalog-detail-cover" class="book-cover-img" alt="" hidden>
+    
       <h2 id="catalog-detail-title"></h2>
       <p id="catalog-detail-author" class="book-author"></p>
+    
       <dl>
         <dt>Category</dt><dd id="catalog-detail-category"></dd>
         <dt>Publication year</dt><dd id="catalog-detail-year"></dd>
@@ -141,7 +228,58 @@ CATALOG_HTML = r"""
         <dt>Availability</dt><dd id="catalog-detail-stock"></dd>
         <dt>Rating</dt><dd id="catalog-detail-rating" class="book-rating"></dd>
       </dl>
-      <form method="dialog"><button class="btn btn-primary">Close details</button></form>
+    
+      <!-- Write a Review -->
+      <section id="catalog-review-section">
+    
+        <h3>Write a Review</h3>
+    
+        <div class="catalog-review-form">
+    
+          <label>
+            Rating
+            <select id="catalog-review-rating">
+              <option value="5">5 Stars</option>
+              <option value="4">4 Stars</option>
+              <option value="3">3 Stars</option>
+              <option value="2">2 Stars</option>
+              <option value="1">1 Star</option>
+            </select>
+          </label>
+    
+          <label>
+            Comment
+            <textarea
+              id="catalog-review-comment"
+              placeholder="Write your review here..."
+            ></textarea>
+          </label>
+    
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="catalog-submit-review"
+          >
+            Submit Review
+          </button>
+    
+        </div>
+    
+        <p id="catalog-review-status" role="status"></p>
+    
+        <!-- Existing Reviews -->
+        <h3>Existing Reviews</h3>
+    
+        <div id="catalog-detail-reviews">
+          <p class="empty">Loading reviews...</p>
+        </div>
+    
+      </section>
+    
+      <form method="dialog">
+        <button class="btn btn-primary">Close details</button>
+      </form>
+    
     </dialog>
   </section>
 </template>
@@ -188,6 +326,116 @@ CATALOG_HTML = r"""
     let opening = false;
     let detailTrigger = null;
 
+    let reviewRequest = 0;
+
+    // Load reviews for the currently opened book
+    async function loadBookReviews(bookId) {
+      const container = el('catalog-detail-reviews');
+      const request = ++reviewRequest;
+    
+      container.replaceChildren();
+    
+      const loading = document.createElement('p');
+      loading.className = 'empty';
+      loading.textContent = 'Loading reviews...';
+      container.append(loading);
+    
+      try {
+        const result = await pywebview.api.moderation.get_reviews(
+          Number(bookId)
+        );
+    
+        // Prevent an older request from overwriting newer book reviews
+        if (
+          request !== reviewRequest ||
+          details.dataset.bookId !== String(bookId)
+        ) return;
+    
+        container.replaceChildren();
+    
+        if (!result?.ok) {
+          container.textContent = result?.error || 'Could not load reviews.';
+          return;
+        }
+    
+        const reviews = result.reviews || [];
+    
+        if (reviews.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = 'No reviews yet.';
+          container.append(empty);
+          return;
+        }
+    
+        for (const review of reviews) {
+          const item = document.createElement('div');
+          item.className = 'review';
+    
+          const heading = document.createElement('strong');
+          heading.textContent =
+            'User ' + review.user_id + ' · ' +
+            review.rating + '/5 Stars';
+    
+          const comment = document.createElement('p');
+          comment.textContent = review.comment;
+    
+          item.append(heading, comment);
+          container.append(item);
+        }
+    
+      } catch (err) {
+        if (request !== reviewRequest) return;
+        container.textContent = 'Could not load reviews.';
+      }
+    }
+    
+    // Submit a review for the currently opened book
+    async function submitCatalogReview() {
+        const details = document.getElementById("catalog-details");
+    
+        const bookId = Number(details.dataset.bookId);
+        const rating = Number(
+            document.getElementById("catalog-review-rating").value
+        );
+        const comment = document.getElementById("catalog-review-comment").value;
+    
+        try {
+            // Get the currently logged-in user
+            const session = await pywebview.api.auth.whoami();
+    
+            if (!session.ok || !session.authenticated) {
+                alert("Please sign in before submitting a review.");
+                return;
+            }
+    
+            const userId = session.user_id;
+    
+            // Submit the review
+            const result = await pywebview.api.moderation.submit_review(
+                userId,
+                bookId,
+                rating,
+                comment
+            );
+    
+            if (!result.ok) {
+                alert(result.error);
+                return;
+            }
+    
+            alert("Review submitted successfully!");
+    
+            document.getElementById("catalog-review-comment").value = "";
+    
+            await loadBookReviews(bookId);
+    
+        } catch (error) {
+            console.error("Failed to submit review:", error);
+            alert("Unable to submit review. Please try again.");
+        }
+    }
+    
     function showCover(img, book) {
       img.hidden = !book.cover_url;
       if (book.cover_url) img.src = book.cover_url;
@@ -229,8 +477,17 @@ CATALOG_HTML = r"""
       showCover(el('catalog-detail-cover'), book);
       el('catalog-detail-rating').textContent = stars(book.avg_rating) || 'No ratings yet';
       detailTrigger = button;
-      details.dataset.bookId = String(book.book_id);
-      details.showModal();
+    details.dataset.bookId = String(book.book_id);
+    
+    // Reset review form status
+    el('catalog-review-status').textContent = '';
+    el('catalog-review-comment').value = '';
+    
+    // Open book details
+    details.showModal();
+    
+    // Automatically load reviews for this book
+    loadBookReviews(book.book_id);
     }
 
     function bookCard(book) {
@@ -377,6 +634,10 @@ CATALOG_HTML = r"""
       detailTrigger?.focus();
       detailTrigger = null;
     });
+    el('catalog-submit-review').addEventListener(
+      'click',
+      submitCatalogReview
+    );
     back.addEventListener('click', () => {
       if (screen.hasAttribute('data-guest')) {
         screenRevision++;
