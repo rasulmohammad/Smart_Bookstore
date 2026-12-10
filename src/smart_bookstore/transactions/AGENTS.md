@@ -13,8 +13,14 @@ the shared rules and the cross-subsystem calls. Use these exact class and method
 | Ledger | `record_entry(user_id, type, amount)`, `get_entries(period)` |
 | FinanceReport | `build_summary(period)`, `total_revenue()`, `total_fines()` |
 
-## Open decisions (issues labeled `decision`)
+## Rules in the code
 
-- **Money unit:** Book uses `price_cents`. The Ledger `amount` and Order History need the
-  same unit so `FinanceReport` and `TierPolicy` totals are correct. Order History also needs
-  an `amount` column, or S1 totals the Ledger purchase entries instead.
+- **Money** is integer cents in every file. Ledger `amount_cents` is negative for purchases
+  and fines and positive for deposits.
+- **Event A:** when a deposit leaves a suspended user above $0, `TransactionController.deposit`
+  saves one open record in `notifications.json` (`notification_id`, `user_id`, `type`,
+  `created_at`, `resolved_at`, `resolved_by`). S1 shows it to the SU and closes it on
+  reinstatement.
+- **Dates:** stored in UTC. The history table and the finance period filter use the
+  computer's local calendar day.
+- The Super-User has no Deposit button on Home; the finance summary is under Balance.

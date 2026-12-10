@@ -12,17 +12,23 @@ def store(tmp_path, monkeypatch):
 
     test_store.write("reviews", [])
 
-    test_store.write("taboo_words", [
-        {"word_id": 1, "word": "bad"},
-        {"word_id": 2, "word": "terrible"},
-    ])
+    test_store.write(
+        "taboo_words",
+        [
+            {"word_id": 1, "word": "bad"},
+            {"word_id": 2, "word": "terrible"},
+        ],
+    )
 
     test_store.write("order_list", [])
 
-    test_store.write("books", [
-        {"book_id": "b1", "avg_rating": 4.5},
-        {"book_id": "b2", "avg_rating": 1.5},
-    ])
+    test_store.write(
+        "books",
+        [
+            {"book_id": "b1", "avg_rating": 4.5},
+            {"book_id": "b2", "avg_rating": 1.5},
+        ],
+    )
 
     # Replace json_store in each module with the temporary store
     module_names = [
@@ -33,9 +39,7 @@ def store(tmp_path, monkeypatch):
     ]
 
     for name in module_names:
-        module = importlib.import_module(
-            f"smart_bookstore.moderation.{name}"
-        )
+        module = importlib.import_module(f"smart_bookstore.moderation.{name}")
         monkeypatch.setattr(module, "json_store", test_store)
 
     return test_store
@@ -51,7 +55,7 @@ def test_moderation_filter(store):
 
     assert moderation.count_taboo("bad and terrible") == 2
 
-    assert moderation.mask_words("This is bad") == "This is *"
+    assert moderation.mask_words("This is bad") == "This is ***"
 
 
 def test_taboo_word_manager_add(store):
@@ -60,7 +64,7 @@ def test_taboo_word_manager_add(store):
     manager = module.TabooWordManager()
 
     assert manager.add_word("awful") is True
-    assert "awful" in manager.get_taboo_word()
+    assert "awful" in manager.get_taboo_words()
 
     data = store.read("taboo_words")
 
@@ -75,7 +79,7 @@ def test_taboo_word_manager_remove(store):
     manager = module.TabooWordManager()
 
     assert manager.remove_word("bad") is True
-    assert "bad" not in manager.get_taboo_word()
+    assert "bad" not in manager.get_taboo_words()
 
     assert manager.remove_word("unknown") is False
 
@@ -107,10 +111,7 @@ def test_order_list_policy_updates_existing_record(store):
     policy.evaluate_book("b1")
 
     data = store.read("order_list")
-    b1_records = [
-        item for item in data
-        if item["book_id"] == "b1"
-    ]
+    b1_records = [item for item in data if item["book_id"] == "b1"]
 
     assert len(b1_records) == 1
     assert b1_records[0]["to_order"] is False
@@ -151,10 +152,15 @@ def test_review_service_blocks_comment(store, monkeypatch):
     )
 
     assert result is False
-    assert store.read("reviews") == []
+    # Kept for the Super-User's moderation screen, without the text, and never published.
+    saved = store.read("reviews")
+    assert len(saved) == 1
+    assert saved[0]["blocked"] is True
+    assert saved[0]["comment"] is None
+    assert service.get_reviews("b1") == []
 
-    #if AccountManager didn't implement, please use test code below
-    '''def test_review_service_blocks_comment(store, monkeypatch):
+    # if AccountManager didn't implement, please use test code below
+    """def test_review_service_blocks_comment(store, monkeypatch):
     from src.smart_bookstore.moderation import ReviewService as module
     
     service = module.ReviewService()
@@ -173,7 +179,7 @@ def test_review_service_blocks_comment(store, monkeypatch):
     )
 
     assert result is False
-    assert service.reviews == []'''
+    assert service.reviews == []"""
 
 
 def test_review_service_masks_comment(store):
@@ -185,7 +191,7 @@ def test_review_service_masks_comment(store):
 
     reviews = store.read("reviews")
 
-    assert reviews[0]["comment"] == "* book"
+    assert reviews[0]["comment"] == "*** book"
 
 
 def test_review_service_get_reviews(store):
@@ -212,10 +218,6 @@ def test_review_service_updates_average_rating(store):
     service.submit_review("u2", "b1", 2, "Okay")
 
     books = store.read("books")
-    book = next(
-        item for item in books
-        if item["book_id"] == "b1"
-    )
+    book = next(item for item in books if item["book_id"] == "b1")
 
     assert book["avg_rating"] == 3.0
-

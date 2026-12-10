@@ -3,6 +3,8 @@
 Single source of truth for anyone, human or AI, working on this project. Read this first.
 It lists what is decided, the cross-subsystem rules everyone shares, and where the rest of
 the detail lives. If your code or report text disagrees with this file, one of them is wrong.
+The project is complete: every use case (UC-01 to UC-14) is built and runs in one window.
+Setup and run commands are in `README.md`.
 
 - Report: "Jie Wei Report 2" (Google Doc, owned by Rasul)
 - Repository: https://github.com/rasulmohammad/Smart_Bookstore
@@ -18,8 +20,8 @@ only when an agent works in that folder. The map:
 | A subsystem's exact class and method names, its method contracts, its open questions | the `AGENTS.md` in that subsystem's folder (see Section 2) |
 | Subsystem 1 method returns and the full Section 4.1 pseudo-code | `src/smart_bookstore/auth/AGENTS.md` |
 | Report section formats (Sections 1 to 4) | `docs/REPORT-STYLE.md` |
-| Use case to source `.puml` map (all 13) | `docs/design/USE-CASES.md` |
-| Open decisions, as a list | GitHub issues labeled `decision` |
+| Use case to source `.puml` map | `docs/design/USE-CASES.md` |
+| The shape of every `data/*.json` file | `docs/data-schemas.md` |
 
 ---
 
@@ -37,8 +39,9 @@ only when an agent works in that folder. The map:
     JavaScript shown in a local webview; the Python side holds the logic. Screens show or
     hide by role. No browser and no web server; the window runs on the local machine.
   - Controller: the classes of the five subsystems below.
-- **Local AI:** YOLOv8 (face), librosa + PyTorch classifier (voice), OpenCLIP (image
-  search), Ollama (RAG chat and embeddings).
+- **Local AI:** MTCNN + facenet (face), Resemblyzer speaker encoder (voice), OpenCLIP
+  ViT-B-32 (image search), Ollama with `llama3.2:3b` and `nomic-embed-text` (RAG chat and
+  embeddings). All are pretrained; nothing is trained.
 - **Roles:** Visitor (VS), Registered Customer (RC), VIP Customer (VC), Super-User (SU).
 
 ## 2. Who owns what
@@ -51,8 +54,10 @@ only when an agent works in that folder. The map:
 | S4 | Content Moderation & Community Reviews | Bryant | `src/smart_bookstore/moderation` |
 | S5 | RAG Intelligence & Inventory Administration | Rosina | `src/smart_bookstore/rag_inventory` |
 
-The creative feature, Achievement Badges (UC-14, owner: Rasul), lives in
-`src/smart_bookstore/badges` and has its own `AGENTS.md`.
+| C | Achievement Badges (creative feature, UC-14) | Rasul | `src/smart_bookstore/badges` |
+
+Shared code: `app_api.py` (the one JS bridge), `__main__.py` (mounts every screen),
+`seed.py` (demo data) and `storage/json_store.py`.
 
 Class and method names come from `docs/design/section1/gen_class_diagrams.py`, which draws
 every class diagram in Sections 1.2 to 1.7. The exact signatures for each subsystem are in
@@ -65,8 +70,8 @@ Shared entities used by several subsystems:
 - **User:** user_id, name, role, status, balance, warnings, demoted, created_at
 - **Book:** book_id, title, author, category, year, price_cents, stock, cover_path, avg_rating
 
-Money is stored as integer cents (`price_cents` on Book). Keep every money field in cents so
-totals line up. (The Ledger `amount` unit is an open decision; see issues labeled `decision`.)
+Money is stored as integer cents everywhere (`price_cents`, `balance`, `amount_cents`,
+`price_paid_cents`). IDs are integers. Times are ISO 8601 UTC strings.
 
 A subsystem may call another **only** through the calls listed here, and only the owner
 changes their own folder:
@@ -85,6 +90,10 @@ changes their own folder:
 | AuthController (S1) | `TransactionController.deposit(user_id, amount_cents)` (S3), injected by `AppApi` | A suspended user deposits (UC-08) |
 | BadgeService (Badges) | `OrderHistory.get_orders(user_id)` (S3) | Purchase badges |
 | BadgeService (Badges) | `BrowseTracker.get_history(user_id)` (S2) | Window Shopper badge |
+| TransactionController (S3) | writes `notifications.json`; AuthController (S1) reads and closes it | Event A: a suspended user deposited above $0 |
+
+Every controller that needs the signed-in user gets a `current_user_id` callable from
+`AppApi` (S1's session). A user id or role sent by the page is never trusted for access.
 
 ## 4. Decisions already made
 
@@ -100,7 +109,12 @@ changes their own folder:
   **not** auto-reinstate. Instead, when a deposit brings a suspended user above $0
   (**event A**), the system raises a **notification** so an SU can see it and act, rather
   than it being silent. The deposit flow (S3) raises the notification; S1 does the
-  reinstatement.
+  reinstatement. The SU sees it as a count on the **Notifications** nav item and a banner on
+  Home, and reinstates from that screen.
+- **Admin account:** a demo Super-User named `admin` signs in with the password `GMI` from
+  "Sign in as Admin" on the login screen, without face or voice, so the SU screens can be
+  shown on any computer. The account is created on first sign-in and the name is reserved.
+  Every other account uses face and voice.
 - **Suspended sign-in:** a suspended user can sign in, but only to a deposit-only screen
   (UC-08). The session has no browse, purchase or review rights.
 - **Demotion:** a VC who is demoted to RC **cannot be promoted again automatically** (the
@@ -109,9 +123,17 @@ changes their own folder:
 - **Overdraft:** a purchase that costs more than the balance gets a $1 fine, the purchase
   still completes, the balance goes negative, and the account is suspended (UC-07, UC-02).
 - **GUI:** **pywebview**. The view is HTML/CSS/JS in a local webview, logic in Python.
-
-Open decisions are tracked as GitHub issues labeled `decision`. Each subsystem's `AGENTS.md`
-repeats the ones that affect it. Settle an item before you build the part it touches.
+- **Reviews (UC-09, UC-10):** members and VIPs may review any book; visitors and the SU may
+  not. 1 to 3 taboo words: posted with each word masked by one `*` per letter. More than 3:
+  blocked, saved with `comment: null` for the SU only, and the writer gets one warning
+  (S1 then demotes a VC, or suspends an RC past 2 warnings). A verified buyer's rating
+  counts twice in the book's average. A book with more than 3 reviews goes on the to-order
+  list above an average of 4 and on the no-order list below 2.
+- **Taboo words:** SU only. Matching ignores letter case and works for words with symbols
+  (`a$$`). A word already on the list, in any case, is refused.
+- **Dates on screen** are in the computer's local time zone; storage stays UTC.
+- **RAG roles:** VS sees public documents, RC adds customer, VC adds VIP, SU sees all and
+  gets financial answers.
 
 ## 5. Diagrams and images: text first
 
@@ -128,55 +150,52 @@ The repo keeps design as **text**, so agents and reviewers read it exactly.
   show the look and feel of the GUI. They are inspiration, not a spec. Behavior is defined
   by the use cases and the class methods.
 
-The use case to source `.puml` map for all 13 use cases is in `docs/design/USE-CASES.md`.
+The use case to source `.puml` map is in `docs/design/USE-CASES.md`.
 
 ## 6. Repo map
 
 | Path | What it is |
 |---|---|
 | `AGENTS.md` | This file. The shared steering doc. |
-| `src/smart_bookstore/<subsystem>/AGENTS.md` | Per-subsystem classes, contracts, open questions |
+| `README.md` | One-time setup, the run command, sign-in and demo notes |
+| `src/smart_bookstore/<subsystem>/AGENTS.md` | Per-subsystem classes, contracts and rules |
+| `src/smart_bookstore/__main__.py`, `app_api.py` | The window and the one JS bridge (`pywebview.api.<subsystem>.*`) |
+| `src/smart_bookstore/seed.py`, `seed/books_seed.json` | Demo data loader and the 300-book catalog snapshot |
+| `documents/<level>/` | Source documents for the RAG assistant, by access level |
+| `public/badges/` | Badge art |
+| `docs/data-schemas.md` | Fields of every `data/*.json` file |
 | `docs/REPORT-STYLE.md` | Report section formats (Sections 1 to 4) |
 | `docs/design/USE-CASES.md` | Use case to `.puml` source map |
 | `docs/design/section1/gen_class_diagrams.py` | Source of every class diagram. Edit, run `python3 gen_class_diagrams.py`, then render the `.puml` |
-| `docs/design/section1/*.puml` | 1.1a architecture, 1.2a/b/c class diagram in three parts, 1.3 to 1.7 subsystem diagrams |
+| `docs/design/section1/*.puml` | 1.1a architecture, 1.2a/b/c class diagram in three parts, 1.3 to 1.7 subsystem diagrams, 1.8 badges |
 | `docs/design/section1/NOTES.md` | Paste-ready text for Sections 1.1 to 1.7 |
-| `docs/design/section2/*.puml` | Use case diagrams, all 13 |
+| `docs/design/section2/*.puml` | Use case diagrams, UC-01 to UC-14 |
 | `docs/design/section3/*.puml` | Full system E-R diagram |
 | `docs/design/frontend_design_ref/` | Screen mockups (images) for GUI inspiration |
 | `src/smart_bookstore/storage/json_store.py` | Shared JsonStore |
 
 ## 7. Build, run, and test
 
-The project uses [uv](https://docs.astral.sh/uv/). Python 3.12 or newer.
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. The full one-time
+setup (model downloads, Ollama, demo data) and the run command are in `README.md`.
 
 ```sh
-uv sync                 # create .venv and install dev tools (pytest, ruff)
-uv run pytest           # run all tests
-uv run ruff check .     # lint
-uv run ruff format .    # format
+uv sync --extra face --extra voice --extra image
+uv run python -m smart_bookstore
+uv run pytest
+uv run ruff check .
+uv run ruff format .
 ```
 
-Without uv:
+Tests use fake face, voice, image and Ollama backends, so they need no extras, camera,
+microphone or models. CI runs `uv sync`, `ruff check` and `pytest` on every pull request.
 
-```sh
-python -m venv .venv && source .venv/bin/activate
-pip install -e . pytest ruff
-pytest
-```
+Face and voice are both required to register and sign in; without a camera or microphone
+the step blocks (Section 4). Developer mode, `SMART_BOOKSTORE_DEV=1`, adds a "Test as" role
+switch to the Assistant and Inventory pages.
 
-Run the app: **TODO.** The pywebview entry point is not built yet. When it exists it will be
-`uv run python -m smart_bookstore`. Update this line when you add it. The standalone auth demo
-runs today: `uv run python -m smart_bookstore.auth.app`.
-
-Biometric login/registration needs the model and device extras:
-`uv sync --extra face --extra voice`. The `voice` extra also installs `sounddevice` for mic
-capture; on macOS its wheel bundles PortAudio, so no separate PortAudio install is needed
-(Linux may need `libportaudio2` from the system package manager). Without a camera or mic,
-login and registration degrade to whichever biometric is available (UC-01).
-
-Add a runtime dependency (for example `pywebview`) to `pyproject.toml` only when your
-subsystem needs it, then run `uv sync`.
+Add a runtime dependency to `pyproject.toml` only when a subsystem needs it, then run
+`uv sync`.
 
 ## 8. Conventions
 
@@ -207,7 +226,7 @@ subsystem needs it, then run `uv sync`.
 - Keep subsystems decoupled: call another subsystem only through the calls listed in
   Section 3, and only the owner changes their own folder (Section 2).
 - Run `ruff check .` and `pytest` before you push.
-- Check the open decisions (issues labeled `decision`) before you build an affected part.
+- Check Section 4 before you change a rule; record a new decision there.
 
 **Don't**
 - Don't add a cloud service, a network call, or a database server. Everything is local.
@@ -253,6 +272,10 @@ new buttons, inputs, and cards then match automatically.
   `#auth-shell` = `.brand-panel` (blue left) + `.auth-main` > `.auth-card` for the auth flow.
 - **Fonts.** System sans stack (`--font`), no web-font download, so the app stays offline.
   Keep it; don't add a CDN font.
+- **Screens mounted after the shell.** Each subsystem's view adds its own screen and nav
+  item from a `<template>`: Browse (catalog), Balance (transactions), reviews in the book
+  details dialog and Moderation (moderation), Badges, Assistant and Inventory
+  (rag_inventory). SU-only nav items follow the visibility of `#nav-su-accounts`.
 - **Backend data for Home and Browse.** `auth.whoami` returns `balance` in cents.
   `catalog.top_picks(user)` and `catalog.categories()` feed the Home cards and category
   chips. `catalog.search(text, category, author, year, image_data)` applies the Browse filters

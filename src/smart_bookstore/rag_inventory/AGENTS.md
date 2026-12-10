@@ -63,10 +63,8 @@ dropdown on the Assistant page (PowerShell: `$env:SMART_BOOKSTORE_DEV=1` first).
 the signed-in user's role for this subsystem only, in memory: the rest of the app and
 `users.json` keep the real role. Without the variable the switch is refused.
 
-## Open decisions (issues labeled `decision`)
+## Known limit
 
-- **RAG roles:** the four levels above are implemented. The team still has to confirm them;
-  the section 3 data table lists only `public` or `SU` for `Document.access_level`.
 - **Book questions:** the assistant does not read the catalog, so "Do you have Dune?" is
   answered via LLM with a pointer to Browse. Reading the catalog would need a new
   cross-subsystem call to S2's `SearchService` in the root `AGENTS.md`.

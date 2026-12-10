@@ -24,12 +24,15 @@ One-time setup (grants the terminal camera access via a main-thread request):
 """
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Must be set before cv2 loads its AVFoundation backend. See the module docstring.
@@ -60,6 +63,12 @@ VOICE_SAMPLE_RATE = 16000
 MAX_CAMERA_PROBE = 5
 
 _NOT_SU = {"ok": False, "error": "Sign in as a super-user to manage accounts."}
+
+# The demo Super-User signs in with a password instead of face and voice, so the admin
+# screens can be shown on any computer. The username is reserved for this account. Only the
+# SHA-256 of the password is kept here; the password itself is "GMI" (see the README).
+ADMIN_NAME = "admin"
+_ADMIN_PASSWORD_SHA256 = "ace4b3ed99a76cdc2253412716cb5e0b4b0b33273c55dd6a483e0867a32d65d4"
 
 
 class AuthController:
@@ -125,6 +134,8 @@ class AuthController:
         clean = (name or "").strip()
         if not clean:
             return {"ok": False, "error": "Enter a username"}
+        if clean.casefold() == ADMIN_NAME:
+            return {"ok": False, "error": "This username is reserved"}
         store = JsonStore(_DATA_DIR)
         if username_exists(store, clean):
             return {"ok": False, "error": "This user already has an account"}
@@ -491,6 +502,26 @@ class AuthController:
             self._release_mic()
             self._end_busy()
 
+    def admin_login(self, password: str) -> dict:
+        """Sign in as the demo Super-User with the password. No face or voice is used.
+
+        Creates the `admin` account on first use. Returns {ok, user_id, role, name}.
+        """
+        digest = hashlib.sha256(str(password or "").encode()).hexdigest()
+        if not hmac.compare_digest(digest, _ADMIN_PASSWORD_SHA256):
+            return {"ok": False, "error": "Wrong password."}
+        admin = _ensure_admin(JsonStore(_DATA_DIR))
+        self._release_camera()
+        self._release_mic()
+        with self._state_lock:
+            self._session = Session(
+                user_id=admin["user_id"],
+                role="SU",
+                login_time=datetime.now(UTC).isoformat(),
+                name=admin["name"],
+            )
+        return {"ok": True, "user_id": admin["user_id"], "role": "SU", "name": admin["name"]}
+
     def whoami(self) -> dict:
         """Report the real session state. The frontend reconciles its UI to this.
 
@@ -531,10 +562,18 @@ class AuthController:
             "ok": True,
             "authenticated": True,
             "user_id": session.user_id,
-            "role": session.role,
+            # Read from users.json, so a VIP promotion or demotion shows without signing in again.
+            "role": self._user_role(store, session.user_id, session.role),
             "name": session.name,
             "balance": self._user_balance(store, session.user_id),
         }
+
+    def _user_role(self, store: JsonStore, user_id: int, fallback: str) -> str:
+        """The user's current role from users.json, or `fallback` if the record is missing."""
+        for user in store.read("users", default=[]):
+            if user.get("user_id") == user_id:
+                return user.get("role", fallback)
+        return fallback
 
     def _user_balance(self, store: JsonStore, user_id: int) -> int:
         """The user's current balance in cents, for the Home screen. 0 if not found."""
@@ -598,7 +637,39 @@ class AuthController:
                 "ok": False,
                 "error": "Not reinstated. The account must be suspended with a balance above $0.",
             }
+        _resolve_notifications(store, user_id, su_id)
         return {"ok": True}
+
+    def list_notifications(self) -> dict:
+        """Suspended accounts whose balance is now above $0, ready to reinstate. SU only.
+
+        A deposit that lifts a suspended account above $0 saves a notification (event A, root
+        AGENTS.md Section 4). The list is built from the accounts themselves, so an account is
+        never missed, and each row carries the notification time when there is one.
+        """
+        store = JsonStore(_DATA_DIR)
+        if self._su_id(store) is None:
+            return dict(_NOT_SU)
+        notified = {
+            n["user_id"]: n["created_at"]
+            for n in store.read("notifications", default=[])
+            if n.get("resolved_at") is None
+        }
+        open_records = _open_suspensions(store)
+        items = [
+            {
+                "user_id": u["user_id"],
+                "name": u["name"],
+                "balance": u["balance"],
+                "warnings": u["warnings"],
+                "reason": open_records.get(u["user_id"], {}).get("reason"),
+                "notified_at": notified.get(u["user_id"]),
+            }
+            for u in store.read("users", default=[])
+            if u["status"] == "Suspended" and u["balance"] > 0
+        ]
+        items.sort(key=lambda i: i["notified_at"] or "", reverse=True)
+        return {"ok": True, "notifications": items}
 
     def _su_id(self, store: JsonStore) -> int | None:
         """The signed-in super-user's id, or None. The page's own role is never trusted."""
@@ -758,6 +829,44 @@ class AuthController:
 
     def _release_mic(self) -> None:
         self._close_mic_stream()
+
+
+def _ensure_admin(store: JsonStore) -> dict:
+    """Return the demo Super-User account, creating it (or fixing its role) if needed."""
+    users = store.read("users", default=[])
+    admin = next((u for u in users if u["name"].casefold() == ADMIN_NAME), None)
+    if admin is None:
+        admin = {
+            "user_id": max((u["user_id"] for u in users), default=0) + 1,
+            "name": ADMIN_NAME,
+            "role": "SU",
+            "status": "Active",
+            "balance": 0,
+            "warnings": 0,
+            "demoted": False,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        users.append(admin)
+    elif admin["role"] == "SU" and admin["status"] == "Active":
+        return admin
+    else:
+        admin["role"] = "SU"
+        admin["status"] = "Active"
+    store.write("users", users)
+    return admin
+
+
+def _resolve_notifications(store: JsonStore, user_id: int, su_id: int) -> None:
+    """Close the user's open reinstatement notifications after an SU reinstates them."""
+    notes = store.read("notifications", default=[])
+    changed = False
+    for note in notes:
+        if note["user_id"] == user_id and note.get("resolved_at") is None:
+            note["resolved_at"] = datetime.now(UTC).isoformat()
+            note["resolved_by"] = su_id
+            changed = True
+    if changed:
+        store.write("notifications", notes)
 
 
 def _open_suspensions(store: JsonStore) -> dict[int, dict]:
