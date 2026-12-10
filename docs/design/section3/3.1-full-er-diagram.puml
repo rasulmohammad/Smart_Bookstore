@@ -80,6 +80,9 @@ entity "Book" as Book <<S2>> {
   cover_path : string (null)
   avg_rating : number (null)
   is_active : boolean
+  page_count : integer (null)
+  external_rating : number (null)
+  external_ratings_count : integer
 }
 
 entity "BookImage" as BookImage <<S2>> {
@@ -179,7 +182,15 @@ entity "InventoryLog" as InvLog <<S5>> {
   timestamp : datetime
 }
 
+entity "BadgeAward" as Award <<S1>> {
+  * user_id : integer <<PK, FK>>
+  * badge_id : string <<PK>>
+  --
+  earned_at : datetime
+}
+
 ' ---- S1 ----
+User ||--o{ Award : earns
 User ||--o| Bio : has
 User ||--o{ Susp : "is suspended in"
 User |o--o{ Susp : "reinstates (SU)"

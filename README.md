@@ -37,6 +37,15 @@ they are installed. On macOS the `sounddevice` wheel bundles PortAudio; Linux ma
 need `libportaudio2` from the system package manager. Camera access is a one-time
 grant to the terminal running the app (see `src/smart_bookstore/auth/controller.py`).
 
+## Badges
+
+Members and VIP customers earn badges from the **Badges** tab. To take one away for a test
+or a demo (the app awards it again if the rule is still met):
+
+```sh
+uv run python -m smart_bookstore.badges.admin <username> <badge>   # for example: ada fresh-ink
+```
+
 ## Set up local image search
 
 Install the image extra with `uv sync --extra image`. Include `--extra face --extra

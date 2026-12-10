@@ -204,6 +204,24 @@ The subsystem consists of the following classes:
 
 ---
 
+## 1.8 Achievement Badges (creative feature)
+
+**Image:** `1.8-badges.png`
+
+**Text to paste:**
+
+1. Subsystem Overview
+Achievement Badges is the creative feature of the store. Members and VIP customers collect 14 badges for the way they buy, browse and review books. A Badges tab shows earned badges in color and locked badges in grey with their progress, and a short pop-up announces each new badge.
+
+2. Core Responsibilities and Functionalities
+The feature computes progress from data the store already keeps: orders, books, reviews, browsing history and the user's role. It saves only the award and the date it was earned, so an earned badge stays earned. A command line tool removes a badge for testing and demonstrations.
+
+3. Key Classes and Their Relationships
+- BadgeController: Takes the user from the signed-in session and serves the badge list and images to the window.
+- BadgeService: Checks each badge rule, using OrderHistory and BrowseTracker, and records new awards in badge_awards.json.
+
+---
+
 ## 2.1 Subsystem 1 Use Cases (Rasul)
 
 **Text to paste:** see the chat reply of 2026-11-24 (UC-01 to UC-04, in Bryant's Actor / Normal Scenario / Exceptional Scenario format).
