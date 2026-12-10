@@ -19,6 +19,28 @@ uv run ruff format . # format
 
 Without uv: `python -m venv .venv && source .venv/bin/activate && pip install -e . pytest ruff`.
 
+### Load demo data
+
+`data/` is not committed, so a new checkout has no books. This loads 300 books, demo
+accounts, orders, reviews and views:
+
+```sh
+uv sync --extra image                  # Pillow, for the placeholder covers
+uv run python -m smart_bookstore.seed  # add --reset to write the demo data again
+```
+
+The first run also downloads the book covers, which takes several minutes. Offline, it
+draws placeholder covers instead, and a later run downloads the real ones. The app itself
+needs no network.
+
+A second run changes nothing, and real accounts and biometric files are never changed.
+The demo accounts have no face or voice, so nobody can sign in as them. Use `--data-dir PATH`
+to seed another folder and `--no-covers` to skip the images.
+
+Covers come from Open Library's
+[bulk cover files](https://openlibrary.org/dev/docs/api/covers) on archive.org. They are
+under copyright, so keep them in `data/` and never commit them.
+
 ## Run the app
 
 ```sh

@@ -1,6 +1,6 @@
 """Expose recommendations, catalog search, and book details to the webview."""
 
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from smart_bookstore.catalog.search_service import SearchService
 from smart_bookstore.storage import JsonStore
 
 _DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+_COVER_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 
 
 def _decode_image_upload(image_data: str) -> bytes:
@@ -47,6 +48,29 @@ class CatalogController:
         self._catalog = SearchService(self._store, image_matcher=image_matcher)
         self._tracker = BrowseTracker(self._store, catalog=self._catalog)
         self._engine = RecommendationEngine(self._catalog, self._tracker, self._read_purchases)
+        self._covers: dict[Path, tuple[int, str]] = {}
+
+    def _with_cover(self, book: dict) -> dict:
+        """Copy a book for the page, adding its cover as a data URI or None."""
+        return {**book, "cover_url": self._cover_url(book.get("cover_path"))}
+
+    def _cover_url(self, cover_path: str | None) -> str | None:
+        if not cover_path:
+            return None
+        data_dir = self._store.data_dir.resolve()
+        path = (data_dir / cover_path).resolve()
+        mime = _COVER_TYPES.get(path.suffix.lower())
+        if mime is None or not path.is_relative_to(data_dir):
+            return None
+        try:
+            modified = path.stat().st_mtime_ns
+            cached = self._covers.get(path)
+            if cached is None or cached[0] != modified:
+                encoded = b64encode(path.read_bytes()).decode()
+                cached = self._covers[path] = (modified, f"data:{mime};base64,{encoded}")
+        except OSError:
+            return None
+        return cached[1]
 
     def _read_purchases(self) -> list[dict]:
         orders = self._store.read("orders", default=[])
@@ -55,7 +79,7 @@ class CatalogController:
     def top_picks(self, user: dict | None = None) -> dict:
         """Return up to three recommended books for the Home screen."""
         books = self._engine.get_top3(user)
-        return {"ok": True, "books": books}
+        return {"ok": True, "books": [self._with_cover(book) for book in books]}
 
     def categories(self) -> dict:
         """Return the distinct categories present in the catalog, in first-seen order."""
@@ -92,7 +116,7 @@ class CatalogController:
                 )
             except ImageSearchError as exc:
                 return {"ok": False, "error": str(exc)}
-        return {"ok": True, "books": books}
+        return {"ok": True, "books": [self._with_cover(book) for book in books]}
 
     def open_book(self, book_id: int) -> dict:
         """Return one book and record the visit for the current session."""
@@ -102,5 +126,5 @@ class CatalogController:
         if book is not None:
             user_id = self._current_user_id() if self._current_user_id is not None else None
             if self._tracker.log_view(user_id, book_id):
-                return {"ok": True, "book": book}
+                return {"ok": True, "book": self._with_cover(book)}
         return {"ok": False, "error": "This book is no longer in the catalog."}

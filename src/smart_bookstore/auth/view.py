@@ -273,6 +273,10 @@ REGISTRATION_HTML = """
   .book-cover {
     height: 150px; display: flex; align-items: flex-end; padding: 14px; color: #fff; position: relative;
   }
+  .book-cover.has-image { height: 220px; }
+  .book-cover-img { display: block; width: 100%; object-fit: cover; object-position: top; }
+  .book-cover-img[hidden] { display: none; }
+  .book-cover .book-cover-img { position: absolute; inset: 0; height: 100%; }
   .book-rank {
     position: absolute; top: 12px; left: 12px; font-size: 11px; font-weight: 700; color: #fff;
     background: rgba(15,23,42,.35); padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(2px);
@@ -1249,9 +1253,13 @@ REGISTRATION_HTML = """
     const cat = book.category ? '<span class="book-tag">' + escapeHtml(book.category) + '</span>' : '';
     return '' +
       '<div class="book-card">' +
-        '<div class="book-cover" style="background:linear-gradient(150deg,' + grad[0] + ',' + grad[1] + ')">' +
+        '<div class="book-cover' + (book.cover_url ? ' has-image' : '') +
+            '" style="background:linear-gradient(150deg,' + grad[0] + ',' + grad[1] + ')">' +
+          (book.cover_url
+            ? '<img class="book-cover-img" alt="" src="' + escapeHtml(book.cover_url) + '">' : '') +
           '<span class="book-rank">#' + (i + 1) + ' Pick</span>' +
-          '<span class="book-cover-title">' + escapeHtml(book.title) + '</span>' +
+          (book.cover_url
+            ? '' : '<span class="book-cover-title">' + escapeHtml(book.title) + '</span>') +
         '</div>' +
         '<div class="book-body">' +
           '<div class="book-title">' + escapeHtml(book.title) + '</div>' +
