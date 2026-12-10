@@ -11,6 +11,7 @@ IDs may arrive from JavaScript as numbers or strings, so they are converted to i
 
 import functools
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -128,7 +129,30 @@ class TransactionController:
         if amount is None or not self._deposits.deposit(user, amount):
             return _fail("Enter a deposit amount greater than zero.")
 
+        if user["status"] == "Suspended" and user["balance"] > 0:
+            self._notify_reinstate_ready(user)
         return {"ok": True, "balance": user["balance"], "status": user["status"]}
+
+    def _notify_reinstate_ready(self, user: dict[str, Any]) -> None:
+        """Event A (root AGENTS.md Section 4): tell the SU a suspended user is above $0.
+
+        Saves one open notification per user in notifications.json. The SU's Notifications
+        screen reads it, and S1 closes it when the account is reinstated.
+        """
+        notes: list[dict[str, Any]] = self._store.read("notifications", default=[])
+        if any(n["user_id"] == user["user_id"] and n.get("resolved_at") is None for n in notes):
+            return
+        notes.append(
+            {
+                "notification_id": max((n["notification_id"] for n in notes), default=0) + 1,
+                "user_id": user["user_id"],
+                "type": "reinstate_ready",
+                "created_at": datetime.now(UTC).isoformat(),
+                "resolved_at": None,
+                "resolved_by": None,
+            }
+        )
+        self._store.write("notifications", notes)
 
     @_safe
     def purchase(self, user_id: int | str, book_id: int | str) -> Result:

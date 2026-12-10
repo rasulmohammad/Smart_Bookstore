@@ -26,6 +26,15 @@ If you call an S1 method, this is what it does and returns.
 | `AccountManager.demote_user(user_id)` | bool | VC to RC, and sets `demoted = true` |
 | `TierPolicy.check_upgrade(user_id)` | bool (true if promoted) | RC becomes VC if they have **more than 3 purchases or more than $200 spent**. Skips users with `demoted = true`. |
 
+## Admin sign-in and notifications (controller only)
+
+| `AuthController` method | What it does |
+|---|---|
+| `admin_login(password)` | Signs in the demo Super-User `admin` with the password `GMI`, without face or voice. Creates the account on first use. Only the SHA-256 of the password is in the code. The name `admin` cannot be registered. |
+| `list_notifications()` | SU only. Suspended accounts with a balance above $0 (event A), newest deposit first, with the time S3 saved the notification. |
+| `reinstate(user_id)` | SU only. Calls `AccountManager.reinstate_user`, then closes the user's open notifications. |
+| `whoami()` | Reads the role from `users.json`, so a promotion or demotion shows without signing in again. |
+
 ## Data tables (Section 3.2)
 
 **User**, **Biometric Profile** (user_id, face_label, voice_label, face_sample_dir,

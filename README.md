@@ -2,116 +2,104 @@
 
 # Smart Bookstore
 
-AI-enabled multimodal smart bookstore. A local Python desktop app (MVC) with
-face and voice login, image search, a local RAG chat assistant, and JSON file
-storage. No cloud services.
+An AI-enabled bookstore that runs as one desktop window on your own computer. Customers sign
+in with their face and voice, search 300 books by text or by picture, buy with a store
+balance, write reviews, earn badges and ask a chat assistant. The Super-User manages
+accounts, taboo words and inventory. Everything, including the AI models, runs offline;
+data is kept in local JSON files.
 
-## Setup
+Built with Python 3.12+, pywebview, OpenCV, facenet-pytorch, Resemblyzer, OpenCLIP and
+Ollama. The commands below are for macOS with [Homebrew](https://brew.sh).
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+## One-time setup
 
-```sh
-uv sync              # create .venv and install dev tools (pytest, ruff)
-uv run pytest        # run tests
-uv run ruff check .  # lint
-uv run ruff format . # format
-```
-
-Without uv: `python -m venv .venv && source .venv/bin/activate && pip install -e . pytest ruff`.
-
-### Load demo data
-
-`data/` is not committed, so a new checkout has no books. This loads 300 books, demo
-accounts, orders, reviews and views:
+This installs the tools, downloads the two Ollama models (about 2.3 GB) and the image
+search model (about 600 MB), installs the Python packages, and loads the demo data (300
+books with covers; the cover download takes several minutes). The last command asks macOS
+for camera access for your terminal. Click **OK** when asked, and also allow the microphone
+the first time you record your voice.
 
 ```sh
-uv sync --extra image                  # Pillow, for the placeholder covers
-uv run python -m smart_bookstore.seed  # add --reset to write the demo data again
+brew install uv ollama
+brew services start ollama
+ollama pull nomic-embed-text
+ollama pull llama3.2:3b
+git clone https://github.com/rasulmohammad/Smart_Bookstore.git ~/Smart_Bookstore
+cd ~/Smart_Bookstore
+uv sync --extra face --extra voice --extra image
+mkdir -p data/models
+curl -L -o data/models/open_clip_model.safetensors https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a44/open_clip_model.safetensors
+uv run python -m smart_bookstore.seed
+uv run python -c "import cv2; c=cv2.VideoCapture(0); print(c.isOpened()); c.release()"
 ```
 
-The first run also downloads the book covers, which takes several minutes. Offline, it
-draws placeholder covers instead, and a later run downloads the real ones. The app itself
-needs no network.
-
-A second run changes nothing, and real accounts and biometric files are never changed.
-The demo accounts have no face or voice, so nobody can sign in as them. Use `--data-dir PATH`
-to seed another folder and `--no-covers` to skip the images.
-
-Covers come from Open Library's
-[bulk cover files](https://openlibrary.org/dev/docs/api/covers) on archive.org. They are
-under copyright, so keep them in `data/` and never commit them.
-
-## Run the app
+## Every time you start the app
 
 ```sh
-uv run python -m smart_bookstore            # desktop window: login + home
-uv run python -m smart_bookstore.auth.app   # standalone auth-only demo window
+cd ~/Smart_Bookstore
+brew services start ollama
+uv run python -m smart_bookstore
 ```
 
-Face and voice login need the model and device extras:
+## Signing in
 
-```sh
-uv sync --extra face --extra voice          # face recognition + voice (mic capture)
-```
+| Who | How |
+|---|---|
+| Visitor | On the login screen, choose **Browse as a visitor** or **Ask the assistant as a visitor**. |
+| New customer | **Register with face and voice**: pick a username, take a photo, record about 6 seconds of speech. Then **Sign In with face & voice**. A camera and a microphone are both required. |
+| Super-User | **Sign in as Admin**, password `GMI`. No face or voice needed. |
 
-The window opens without the extras, but the biometric capture steps block until
-they are installed. On macOS the `sounddevice` wheel bundles PortAudio; Linux may
-need `libportaudio2` from the system package manager. Camera access is a one-time
-grant to the terminal running the app (see `src/smart_bookstore/auth/controller.py`).
+The demo data adds customers named `demo_*` so the lists and reports have content. They
+have no face or voice, so nobody can sign in as them.
 
-## Badges
+## What to try
 
-Members and VIP customers earn badges from the **Badges** tab. To take one away for a test
-or a demo (the app awards it again if the rule is still met):
+- **Customer:** Home shows three picks and a balance. **Browse** searches by keywords,
+  category, author, year or an uploaded picture of a cover. Open a book to buy it, read
+  its reviews and write one. **Balance** holds deposits and history. **Badges** shows the
+  14 achievement badges. **Assistant** answers store questions.
+- **Store rules:** more than 3 purchases or more than $200 spent makes you a VIP (10% off).
+  A purchase above your balance adds a $1 fine and suspends the account; a suspended
+  account can only deposit. In a review, 1 to 3 taboo words are masked; more than 3 block
+  the review and add a warning (a VIP loses VIP; a member is suspended after 3 warnings).
+- **Super-User:** **Notifications** lists suspended accounts that deposited back above $0,
+  ready to reinstate. **Accounts** lists every suspended account. **Moderation** edits the
+  taboo words and shows the order lists and the latest and blocked reviews. **Inventory**
+  adds, removes and prunes books. **Balance** shows revenue and fines for any period.
 
-```sh
-uv run python -m smart_bookstore.badges.admin <username> <badge>   # for example: ada fresh-ink
-```
+## Useful commands
 
-## Set up local image search
+| Command | What it does |
+|---|---|
+| `uv run python -m smart_bookstore.seed --reset` | Writes the demo data again. Real accounts and face and voice files are kept. |
+| `uv run python -m smart_bookstore.auth.admin <username>` | Deletes an account and its records. |
+| `uv run python -m smart_bookstore.auth.admin <username> --make-su` | Makes a face-and-voice account a Super-User. |
+| `uv run python -m smart_bookstore.badges.admin <username> <badge>` | Removes one badge, for a demo. |
+| `SMART_BOOKSTORE_DEV=1 uv run python -m smart_bookstore` | Adds a "Test as" role switch to the Assistant and Inventory pages. |
+| `uv run pytest` | Runs the tests. They need no camera, microphone or models. |
+| `uv run ruff check .` and `uv run ruff format .` | Lint and format. |
 
-Install the image extra with `uv sync --extra image`. Include `--extra face --extra
-voice` in the same command if you also use biometric login.
+## Who built what
 
-Save the official [ViT-B-32 OpenCLIP checkpoint](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/blob/1a25a44/open_clip_model.safetensors)
-to `data/models/open_clip_model.safetensors`. The app loads this file on demand and
-can run image search offline.
-
-Use `cover_path` in `data/books.json` to index a cover. To index an internal figure,
-add its record to the `data/image_index.json` array. Paths are relative to `data/`.
-
-```json
-[
-  {"image_id": 1, "book_id": 101, "image_path": "figures/101-1.png", "kind": "figure"}
-]
-```
-
-Choose a picture in Browse and select **Search**. Image search ranks up to ten
-books by their closest cover or figure and applies any keywords and filters.
-
-## Layout
-
-| Path | Contents | Owner |
+| Part | Owner | Folder |
 |---|---|---|
-| `src/smart_bookstore/auth` | S1 Biometric auth and user management | Rasul |
-| `src/smart_bookstore/catalog` | S2 Catalog search and recommendation | Thierno |
-| `src/smart_bookstore/transactions` | S3 Transactions, deposits, finance | Dair |
-| `src/smart_bookstore/moderation` | S4 Moderation and reviews | Bryant |
-| `src/smart_bookstore/rag_inventory` | S5 RAG assistant and inventory | Rosina |
-| `src/smart_bookstore/storage` | Shared JsonStore | all |
-| `tests/` | Tests, one folder per package | all |
-| `data/` | Local JSON data (not committed) | |
-| `docs/design/` | Design diagrams and report notes | |
+| S1 Biometric sign-in and user management | Rasul Mohammad | `src/smart_bookstore/auth` |
+| S2 Catalog search and recommendations | Thierno Diallo | `src/smart_bookstore/catalog` |
+| S3 Purchases, deposits and finance | Dair | `src/smart_bookstore/transactions` |
+| S4 Moderation and reviews | Bryant Chen | `src/smart_bookstore/moderation` |
+| S5 Chat assistant and inventory | Rosina Zhou | `src/smart_bookstore/rag_inventory` |
+| Achievement badges (creative feature) | Rasul Mohammad | `src/smart_bookstore/badges` |
 
-Each subsystem talks to another only through that subsystem's controller or
-repository. See `AGENTS.md` for the class and method contract.
+## Project layout
 
-## Before you start coding
-
-Check the open issues labeled
-[`decision`](https://github.com/rasulmohammad/Smart_Bookstore/issues?q=is%3Aopen+label%3Adecision).
-They block implementation: conflicting requirements (#4), stack choices (#5),
-data file schemas (#6), and the creative feature (#7).
-
-Add runtime libraries to `pyproject.toml` only when your subsystem needs them,
-after #5 is settled.
+| Path | Contents |
+|---|---|
+| `src/smart_bookstore/` | The app: one package per part above, plus `app_api.py` (the bridge between the window and Python), `__main__.py` (the window), `seed.py` (demo data) and `storage/` (the shared JSON store) |
+| `tests/` | Tests, one folder per package |
+| `documents/` | Documents the assistant answers from, one folder per access level |
+| `seed/books_seed.json` | The 300-book catalog the seed script loads |
+| `public/badges/` | Badge art |
+| `data/` | Local data, models and covers. Not committed |
+| `docs/data-schemas.md` | The fields of every data file |
+| `docs/design/` | Report diagrams (PlantUML sources) and screen mockups |
+| `AGENTS.md` | Design rules and decisions for anyone changing the code |

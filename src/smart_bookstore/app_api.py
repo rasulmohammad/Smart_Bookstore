@@ -34,7 +34,9 @@ class AppApi:
         )
         # Each owner wires their subsystem here, e.g.:
         self.txn = TransactionController()  # S3, Dair
-        self.moderation = ModerationController()  # S4, Bryant
+        self.moderation = ModerationController(  # S4, Bryant
+            current_user_id=lambda: self.auth.whoami().get("user_id"),
+        )
         self.badges = BadgeController(
             current_user_id=lambda: self.auth.whoami().get("user_id"),
         )

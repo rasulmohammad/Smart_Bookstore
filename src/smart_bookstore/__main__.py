@@ -4,7 +4,7 @@ Opens the single pywebview window and mounts the AppApi facade as its js_api, so
 every subsystem is reachable under its namespace (`pywebview.api.auth.*`, etc.).
 
 The window combines the existing Login and Home shell with the catalog, balance and
-assistant screens.
+assistant, badges and moderation screens.
 """
 
 import webview
@@ -14,11 +14,15 @@ from smart_bookstore.auth.view import REGISTRATION_HTML
 from smart_bookstore.badges.view import BADGES_HTML
 from smart_bookstore.catalog.view import CATALOG_HTML
 from smart_bookstore.moderation.review_form import REVIEW_FORM_HTML
+from smart_bookstore.moderation.view import MODERATION_HTML
 from smart_bookstore.rag_inventory.view import RAG_HTML
 from smart_bookstore.transactions.view import BALANCE_HTML
 
 # Order matters: balance, review and badge code all hook into the catalog's elements.
-_SCREENS = f"{CATALOG_HTML}\n{BALANCE_HTML}\n{REVIEW_FORM_HTML}\n{BADGES_HTML}\n{RAG_HTML}"
+_SCREENS = (
+    f"{CATALOG_HTML}\n{BALANCE_HTML}\n{REVIEW_FORM_HTML}\n{BADGES_HTML}\n"
+    f"{RAG_HTML}\n{MODERATION_HTML}"
+)
 APP_HTML = REGISTRATION_HTML.replace("</body>", f"{_SCREENS}\n</body>", 1)
 
 

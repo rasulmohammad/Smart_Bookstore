@@ -72,8 +72,9 @@ class Ledger:
     def get_entries(self, period: str | None = None) -> list[LedgerEntry]:
         """Return entries in a period, oldest first.
 
-        `period` looks like "2026-11-01/2026-11-30" (both days included, UTC).
-        `None` returns every entry.
+        `period` looks like "2026-11-01/2026-11-30" (both days included). Days are in this
+        computer's local time zone, so an evening purchase counts on the day it happened;
+        `created_at` stays in UTC on disk. `None` returns every entry.
         """
         entries: list[LedgerEntry] = self._store.read("ledger", default=[])
         if period is None:
@@ -81,7 +82,9 @@ class Ledger:
 
         start, end = _parse_period(period)
         return [
-            e for e in entries if start <= datetime.fromisoformat(e["created_at"]).date() <= end
+            e
+            for e in entries
+            if start <= datetime.fromisoformat(e["created_at"]).astimezone().date() <= end
         ]
 
 

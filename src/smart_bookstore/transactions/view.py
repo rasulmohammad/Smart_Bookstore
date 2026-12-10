@@ -313,7 +313,10 @@ BALANCE_HTML = r"""
     function historyRow(entry) {
       const row = document.createElement('tr');
       const date = document.createElement('td');
-      date.textContent = String(entry.created_at || '').slice(0, 10);
+      // Stored in UTC; shown as the local calendar day (YYYY-MM-DD).
+      const when = new Date(entry.created_at);
+      date.textContent = isNaN(when) ? '' : [when.getFullYear(),
+        String(when.getMonth() + 1).padStart(2, '0'), String(when.getDate()).padStart(2, '0')].join('-');
       const description = document.createElement('td');
       description.textContent = entry.description || entry.type;
       const typeCell = document.createElement('td');

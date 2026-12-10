@@ -324,6 +324,19 @@ REGISTRATION_HTML = """
   .su-action .btn-primary { width: auto; }
   .su-hint { font-size: 12.5px; color: var(--ink-500); max-width: 230px; }
   .su-hint.ok { color: var(--ok); font-weight: 600; }
+  body:has(#screen-su-notifications:not(.hidden)) #nav-su-notes { background: #eff4ff; color: var(--brand-700); }
+  .nav-count {
+    display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px;
+    border-radius: 999px; background: var(--bad); color: #fff;
+    font-size: 11px; font-weight: 700; text-align: center;
+  }
+  .su-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    margin: 0 0 18px; padding: 14px 18px; border-radius: var(--radius-md);
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-weight: 600;
+  }
+  .su-banner .btn { width: auto; }
+  .auth-alt-admin { margin-top: 10px; }
 
   @media (max-width: 860px) {
     #auth-shell { flex-direction: column; }
@@ -353,6 +366,7 @@ REGISTRATION_HTML = """
       <span class="nav-link disabled" title="The assistant is not available in this build">Assistant</span>
       <span id="balance-nav" class="nav-link disabled" title="The balance page is not available in this build">Balance</span>
       <button type="button" id="nav-su-accounts" class="nav-link hidden" onclick="openAccounts()">Accounts</button>
+      <button type="button" id="nav-su-notes" class="nav-link hidden" onclick="openNotifications()">Notifications<span id="nav-su-count" class="nav-count hidden"></span></button>
     </nav>
     <div class="nav-right">
       <div class="nav-user">
@@ -404,7 +418,21 @@ REGISTRATION_HTML = """
             <button class="btn btn-primary" onclick="startLogin()">Sign In with face &amp; voice</button>
           </div>
           <div class="auth-alt">New here? <button class="link-btn" onclick="startRegister()">Register with face and voice</button></div>
+          <div class="auth-alt auth-alt-admin">Store admin? <button id="btn-admin" class="link-btn" onclick="openAdminLogin()">Sign in as Admin</button></div>
           <div id="login-status" class="status"></div>
+        </div>
+
+        <div id="screen-admin" class="screen hidden">
+          <span class="eyebrow">Super-User</span>
+          <h1>Admin sign-in</h1>
+          <div class="status">The demo admin account signs in with a password. No face or voice is needed.</div>
+          <form class="auth-screen-buttons" onsubmit="adminLogin(event)">
+            <input id="admin-password" type="password" autocomplete="off"
+                   placeholder="Password" aria-label="Admin password">
+            <button id="btn-admin-login" type="submit" class="btn btn-primary">Sign in</button>
+            <button type="button" class="btn btn-ghost" onclick="show('screen-login')">Back</button>
+          </form>
+          <div id="admin-status" class="status error" role="alert"></div>
         </div>
 
         <div id="screen-username" class="screen hidden">
@@ -530,6 +558,11 @@ REGISTRATION_HTML = """
           <p class="home-sub">Here are today's picks, chosen from your purchases and the books you viewed.</p>
         </div>
 
+        <div id="su-banner" class="su-banner hidden" role="status">
+          <span id="su-banner-text"></span>
+          <button type="button" class="btn btn-white" onclick="openNotifications()">Review</button>
+        </div>
+
         <section class="hero">
           <div class="hero-left">
             <div class="hero-eyebrow">Your library</div>
@@ -570,6 +603,18 @@ REGISTRATION_HTML = """
         <div id="su-list"></div>
       </div>
     </div>
+
+    <div id="screen-su-notifications" class="screen hidden">
+      <div class="home-inner" style="width:100%">
+        <div class="su-head">
+          <h1 class="home-greeting">Notifications</h1>
+          <button type="button" class="link-btn" onclick="enterHome()">Back to Home</button>
+        </div>
+        <p class="home-sub">These suspended accounts made a deposit and now have a balance above $0. Reinstate an account to give back full access.</p>
+        <p id="notes-status" class="status" role="status" style="max-width:none;text-align:left;margin-top:14px"></p>
+        <div id="notes-list" style="display:flex;flex-direction:column;gap:12px;margin-top:22px"></div>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -599,7 +644,7 @@ REGISTRATION_HTML = """
   function show(id) {
     for (const d of document.querySelectorAll('.screen')) d.classList.add('hidden');
     el(id).classList.remove('hidden');
-    const signedIn = (id === 'screen-dashboard' || id === 'screen-su-accounts');
+    const signedIn = ['screen-dashboard', 'screen-su-accounts', 'screen-su-notifications'].includes(id);
     document.body.dataset.view = signedIn ? 'home' : 'auth';
     const homeLink = el('catalog-nav-home');
     if (homeLink) homeLink.classList.toggle('active', id === 'screen-dashboard');
@@ -1247,7 +1292,12 @@ REGISTRATION_HTML = """
     badge.textContent = roleLabel(who.role);
     badge.classList.toggle('vip', who.role === 'VC');
     el('nav-su-accounts').classList.toggle('hidden', who.role !== 'SU');
+    el('nav-su-notes').classList.toggle('hidden', who.role !== 'SU');
     el('home-balance').textContent = formatMoney(who.balance);
+    // A Super-User cannot deposit; the finance summary is under Balance (issue #41).
+    el('home-deposit').classList.toggle('hidden', who.role === 'SU');
+    el('su-banner').classList.add('hidden');
+    if (who.role === 'SU') refreshNotifications();
   }
 
   function bookCard(book, i) {
@@ -1347,6 +1397,7 @@ REGISTRATION_HTML = """
     status.classList.remove('error');
     status.textContent = 'Loading\u2026';
     list.replaceChildren();
+    refreshNotifications();
     const res = await callAuth('list_suspended');
     if (!res.ok) {
       status.classList.add('error');
@@ -1361,7 +1412,7 @@ REGISTRATION_HTML = """
     for (const account of res.accounts) list.append(accountRow(account));
   }
 
-  function accountRow(account) {
+  function accountRow(account, onReinstated) {
     const eligible = account.balance > 0;
     const since = account.suspended_at
       ? ' \u00b7 since ' + new Date(account.suspended_at).toLocaleDateString() : '';
@@ -1384,12 +1435,85 @@ REGISTRATION_HTML = """
     button.addEventListener('click', async () => {
       button.disabled = true;
       const res = await callAuth('reinstate', account.user_id);
-      if (res.ok) { openAccounts(account.name + ' was reinstated and can sign in again.'); return; }
+      if (res.ok) {
+        if (onReinstated) { onReinstated(account.name); return; }
+        openAccounts(account.name + ' was reinstated and can sign in again.');
+        return;
+      }
       button.disabled = false;
-      el('su-status').classList.add('error');
-      el('su-status').textContent = res.error || 'Could not reinstate. Please try again.';
+      const status = el(onReinstated ? 'notes-status' : 'su-status');
+      status.classList.add('error');
+      status.textContent = res.error || 'Could not reinstate. Please try again.';
     });
     return row;
+  }
+
+  // ---- SU: notifications of accounts ready to reinstate (event A) ----
+  async function refreshNotifications() {
+    const res = await callAuth('list_notifications');
+    const count = res.ok ? res.notifications.length : 0;
+    const badge = el('nav-su-count');
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+    el('su-banner-text').textContent = count === 1
+      ? '1 suspended account is ready to be reinstated.'
+      : count + ' suspended accounts are ready to be reinstated.';
+    el('su-banner').classList.toggle('hidden', count === 0);
+    return res;
+  }
+
+  async function openNotifications(message) {
+    show('screen-su-notifications');
+    const status = el('notes-status');
+    const list = el('notes-list');
+    status.classList.remove('error');
+    status.textContent = 'Loading\u2026';
+    list.replaceChildren();
+    const res = await refreshNotifications();
+    if (!res.ok) {
+      status.classList.add('error');
+      status.textContent = res.error || 'Could not load notifications.';
+      return;
+    }
+    status.textContent = message || '';
+    if (!res.notifications.length) {
+      list.innerHTML = '<div class="empty-state"><div class="empty-title">You are all caught up.</div>' +
+        '<div class="empty-sub">No suspended account has a balance above $0.</div></div>';
+      return;
+    }
+    for (const note of res.notifications) {
+      const row = accountRow(note, async (name) => openNotifications(name + ' was reinstated and can sign in again.'));
+      if (note.notified_at) {
+        const when = document.createElement('div');
+        when.className = 'su-meta';
+        when.textContent = 'Deposited ' + new Date(note.notified_at).toLocaleString();
+        row.firstElementChild.append(when);
+      }
+      list.append(row);
+    }
+  }
+
+  // ---- Admin sign-in with a password (demo Super-User) ----
+  function openAdminLogin() {
+    el('admin-password').value = '';
+    el('admin-status').textContent = '';
+    show('screen-admin');
+    el('admin-password').focus();
+  }
+
+  async function adminLogin(event) {
+    event.preventDefault();
+    const button = el('btn-admin-login');
+    button.disabled = true;
+    const res = await callAuth('admin_login', el('admin-password').value);
+    button.disabled = false;
+    if (!res.ok) {
+      el('admin-status').textContent = res.error || 'Could not sign in.';
+      el('admin-password').select();
+      return;
+    }
+    el('admin-password').value = '';
+    await enterHome();
   }
 
   async function signOut() {

@@ -6,6 +6,7 @@ and classes owned by another subsystem shown as <<subsystem>>.
 
 Run: python3 gen_class_diagrams.py   (writes the .puml files next to this script)
 """
+
 from pathlib import Path
 
 OUT = Path(__file__).parent
@@ -25,38 +26,87 @@ ENTITIES = {
 
 CLASSES = {
     # ---- S1 Rasul ----
-    "BiometricAuth": ("S1", ["login(face_image, voice_clip)", "enroll_user(user_id, samples)", "create_session(user)"]),
+    "BiometricAuth": (
+        "S1",
+        ["login(face_image, voice_clip)", "enroll_user(user_id, samples)", "create_session(user)"],
+    ),
     "FaceRecognizer": ("S1", ["detect_face(image)", "identify_face(face)", "train_model(samples)"]),
-    "VoiceClassifier": ("S1", ["extract_features(audio)", "identify_speaker(audio)", "train_model(samples)"]),
-    "AccountManager": ("S1", ["check_status(user_id)", "suspend_user(user_id, reason)", "reinstate_user(user_id, by_user_id)", "add_warning(user_id)", "demote_user(user_id)"]),
+    "VoiceClassifier": (
+        "S1",
+        ["extract_features(audio)", "identify_speaker(audio)", "train_model(samples)"],
+    ),
+    "AccountManager": (
+        "S1",
+        [
+            "check_status(user_id)",
+            "suspend_user(user_id, reason)",
+            "reinstate_user(user_id, by_user_id)",
+            "add_warning(user_id)",
+            "demote_user(user_id)",
+        ],
+    ),
     "TierPolicy": ("S1", ["check_upgrade(user_id)", "promote_to_vip(user_id)"]),
     # ---- S2 Thierno ----
     "CatalogController": (
         "S2",
-        ["top_picks(user)", "categories()", "search(text, category, author, year, image_data)", "open_book(book_id)"],
+        [
+            "top_picks(user)",
+            "categories()",
+            "search(text, category, author, year, image_data)",
+            "open_book(book_id)",
+        ],
     ),
     "RecommendationEngine": ("S2", ["get_top3(user)", "global_top3()", "personal_top3(user_id)"]),
-    "SearchService": ("S2", ["browse(category, author, year)", "search_keywords(text, category, author, year)", "search_image(image, text, category, author, year, k)"]),
+    "SearchService": (
+        "S2",
+        [
+            "browse(category, author, year)",
+            "search_keywords(text, category, author, year)",
+            "search_image(image, text, category, author, year, k)",
+        ],
+    ),
     "ImageMatcher": ("S2", ["embed_image(image)", "find_similar(vector, k, books)"]),
-    "BrowseTracker": ("S2", ["log_view(user_id, book_id)", "get_history(user_id)", "least_viewed(n)"]),
+    "BrowseTracker": (
+        "S2",
+        ["log_view(user_id, book_id)", "get_history(user_id)", "least_viewed(n)"],
+    ),
     # ---- S3 Dair ----
-    "TransactionService": ("S3", ["purchase_book(user, book)", "apply_discount(user, price)", "apply_overdraft_fine(user)"]),
+    "TransactionService": (
+        "S3",
+        ["purchase_book(user, book)", "apply_discount(user, price)", "apply_overdraft_fine(user)"],
+    ),
     "DepositService": ("S3", ["deposit(user, amount)", "validate_amount(amount)"]),
-    "OrderHistory": ("S3", ["add_order(order)", "get_orders(user_id)", "has_purchased(user_id, book_id)"]),
+    "OrderHistory": (
+        "S3",
+        ["add_order(order)", "get_orders(user_id)", "has_purchased(user_id, book_id)"],
+    ),
     "Ledger": ("S3", ["record_entry(user_id, type, amount)", "get_entries(period)"]),
     "FinanceReport": ("S3", ["build_summary(period)", "total_revenue()", "total_fines()"]),
     # ---- S4 Bryant ----
-    "ReviewService": ("S4", ["submit_review(user, book, stars, text)", "get_reviews(book_id)", "weighted_average(book_id)"]),
+    "ReviewService": (
+        "S4",
+        [
+            "submit_review(user, book, stars, text)",
+            "get_reviews(book_id)",
+            "weighted_average(book_id)",
+        ],
+    ),
     "ModerationFilter": ("S4", ["scan_text(text)", "count_taboo(text)", "mask_words(text)"]),
     "TabooWordManager": ("S4", ["get_taboo_words()", "add_word(word)", "remove_word(word)"]),
     "ConductEnforcer": ("S4", ["on_blocked(user)"]),
     "OrderListPolicy": ("S4", ["evaluate_book(book_id)", "get_to_order()", "get_no_order()"]),
     # ---- S5 Rosina ----
-    "RagAssistant": ("S5", ["handle_query(user, text)", "is_local_question(text)", "label_source(answer)"]),
+    "RagAssistant": (
+        "S5",
+        ["handle_query(user, text)", "is_local_question(text)", "label_source(answer)"],
+    ),
     "AccessPolicy": ("S5", ["get_access_level(role)", "is_allowed(role, topic)"]),
     "VectorIndex": ("S5", ["build_index(docs)", "search(query, k)"]),
     "OllamaClient": ("S5", ["embed(text)", "generate(prompt)"]),
-    "InventoryManager": ("S5", ["add_book(fields)", "remove_book(book_id)", "auto_prune(n)", "validate_fields(fields)"]),
+    "InventoryManager": (
+        "S5",
+        ["add_book(fields)", "remove_book(book_id)", "auto_prune(n)", "validate_fields(fields)"],
+    ),
 }
 
 # (source, target, label[, source method, target method]).
@@ -76,7 +126,13 @@ LINKS = [
     ("CatalogController", "BrowseTracker", "records views"),
     ("CatalogController", "RecommendationEngine", "gets top picks"),
     ("RecommendationEngine", "BrowseTracker", "uses"),
-    ("RecommendationEngine", "OrderHistory", "reads", "personal_top3(user_id)", "get_orders(user_id)"),
+    (
+        "RecommendationEngine",
+        "OrderHistory",
+        "reads",
+        "personal_top3(user_id)",
+        "get_orders(user_id)",
+    ),
     ("RecommendationEngine", "Book", "reads"),
     ("SearchService", "ImageMatcher", "calls"),
     ("SearchService", "Book", "reads"),
@@ -85,8 +141,20 @@ LINKS = [
     ("TransactionService", "Ledger", "uses"),
     ("TransactionService", "User", "updates"),
     ("TransactionService", "Book", "updates"),
-    ("TransactionService", "AccountManager", "calls", "purchase_book(user, book)", "suspend_user(user_id, reason)"),
-    ("TransactionService", "TierPolicy", "triggers", "purchase_book(user, book)", "check_upgrade(user_id)"),
+    (
+        "TransactionService",
+        "AccountManager",
+        "calls",
+        "purchase_book(user, book)",
+        "suspend_user(user_id, reason)",
+    ),
+    (
+        "TransactionService",
+        "TierPolicy",
+        "triggers",
+        "purchase_book(user, book)",
+        "check_upgrade(user_id)",
+    ),
     ("DepositService", "Ledger", "uses"),
     ("DepositService", "User", "updates"),
     ("FinanceReport", "Ledger", "reads"),
@@ -95,7 +163,13 @@ LINKS = [
     ("ReviewService", "ModerationFilter", "uses"),
     ("ReviewService", "ConductEnforcer", "triggers"),
     ("ReviewService", "OrderListPolicy", "triggers"),
-    ("ReviewService", "OrderHistory", "calls", "submit_review(user, book, stars, text)", "has_purchased(user_id, book_id)"),
+    (
+        "ReviewService",
+        "OrderHistory",
+        "calls",
+        "submit_review(user, book, stars, text)",
+        "has_purchased(user_id, book_id)",
+    ),
     ("ReviewService", "Book", "updates"),
     ("ModerationFilter", "TabooWordManager", "reads"),
     ("ConductEnforcer", "AccountManager", "calls", "on_blocked(user)", "add_warning(user_id)"),
@@ -220,7 +294,11 @@ def subsystem_diagram(keys, title=None, ltr=False):
 # Section 1.2 is split into three images. Each subsystem appears in full once.
 GROUPS = {
     "1.2a-accounts-payments.puml": (["S1", "S3"], "1.2a  Accounts & Payments (S1 + S3)", True),
-    "1.2b-catalog-inventory.puml": (["S2", "S5"], "1.2b  Catalog, Chat & Inventory (S2 + S5)", True),
+    "1.2b-catalog-inventory.puml": (
+        ["S2", "S5"],
+        "1.2b  Catalog, Chat & Inventory (S2 + S5)",
+        True,
+    ),
     "1.2c-reviews-moderation.puml": (["S4"], "1.2c  Reviews & Moderation (S4)", False),
 }
 
