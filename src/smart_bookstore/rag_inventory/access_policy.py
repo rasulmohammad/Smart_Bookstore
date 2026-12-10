@@ -2,17 +2,14 @@
 
 PUBLIC, CUSTOMER, VIP, ADMIN = range(4)
 
+# Document access levels by name, lowest first. The index of each name is its level.
+LEVEL_NAMES = ("public", "customer", "vip", "admin")
+
 # The highest document level each role may read. Each role also sees every level below it.
 _ROLE_LEVELS = {"VS": PUBLIC, "RC": CUSTOMER, "VC": VIP, "SU": ADMIN}
 
 # The lowest level that may ask about each topic.
-_TOPIC_LEVELS = {
-    "public": PUBLIC,
-    "customer": CUSTOMER,
-    "vip": VIP,
-    "admin": ADMIN,
-    "finance": ADMIN,
-}
+_TOPIC_LEVELS = {**{name: level for level, name in enumerate(LEVEL_NAMES)}, "finance": ADMIN}
 
 
 class AccessPolicy:
