@@ -9,6 +9,12 @@ warnings,integer,,Number of current warnings. Reset to 0 on reinstatement. Full 
 demoted,boolean,,True if the user was demoted from VC to RC. Blocks automatic re-promotion
 created_at,datetime,,Date and time the account was created
 
+"3.2  Table: BadgeAward (Badges, file: badge_awards.json)"
+Attribute,Type,Key,Description
+user_id,integer,"PK, FK",The customer who earned the badge
+badge_id,string,PK,Badge slug
+earned_at,datetime,,When the badge was first earned
+
 "3.2  Table: BiometricProfile (S1, file: biometric_profiles.json)"
 Attribute,Type,Key,Description
 user_id,integer,"PK, FK -> User",Owner of the samples. Also the label the face and voice models predict
@@ -37,6 +43,9 @@ stock,integer,,Number of available copies
 cover_path,string (nullable),,Local path to the cover image
 avg_rating,number (nullable),,Weighted rating from visible reviews. Null when unrated
 is_active,boolean,,"False after the SU removes the book. The record stays so old orders, reviews, and logs still point to it"
+page_count,integer (nullable),,Number of pages. Used by badge rules
+external_rating,number (nullable),,Public rating from the catalog source. Used by a badge rule
+external_ratings_count,integer,,Number of public ratings behind external_rating
 
 "3.3  Table: BookImage (S2, paths in image_index.json)"
 Attribute,Type,Key,Description

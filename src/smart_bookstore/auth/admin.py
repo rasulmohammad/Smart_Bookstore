@@ -34,6 +34,7 @@ _USER_STORES = (
     "face_index",
     "voice_index",
     "auth_log",
+    "badge_awards",
 )
 
 
