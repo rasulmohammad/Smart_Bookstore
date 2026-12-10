@@ -737,3 +737,33 @@ def test_app_mounts_the_balance_screen_after_the_catalog_and_registers_txn():
 
     assert main.index("{CATALOG_HTML}") < main.index("{BALANCE_HTML}")
     assert "self.txn = TransactionController()" in api
+
+
+def test_ledger_period_uses_the_local_day_for_an_entry_near_midnight_utc(tmp_path, monkeypatch):
+    """Issue #42: 9 PM in New York on Nov 1 is 02:00 UTC on Nov 2. It belongs to Nov 1."""
+    import time
+
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        store = JsonStore(tmp_path)
+        store.write(
+            "ledger",
+            [
+                {
+                    "entry_id": 1,
+                    "user_id": 1,
+                    "order_id": None,
+                    "type": "deposit",
+                    "amount_cents": 100,
+                    "created_at": "2026-11-02T02:00:00Z",
+                }
+            ],
+        )
+        ledger = Ledger(store)
+
+        assert [e["entry_id"] for e in ledger.get_entries("2026-11-01/2026-11-01")] == [1]
+        assert ledger.get_entries("2026-11-02/2026-11-02") == []
+    finally:
+        monkeypatch.undo()
+        time.tzset()

@@ -134,9 +134,7 @@ class _FakeInputStream:
 
         def pump():
             while self._running:
-                self._callback(
-                    np.zeros((self._block, 1), dtype="float32"), self._block, None, None
-                )
+                self._callback(np.zeros((self._block, 1), dtype="float32"), self._block, None, None)
                 time.sleep(0.001)
 
         self._thread = threading.Thread(target=pump, daemon=True)

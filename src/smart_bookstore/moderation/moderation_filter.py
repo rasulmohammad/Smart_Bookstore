@@ -3,42 +3,38 @@ import re
 from . import TABOO_FILE, json_store
 
 
+def _pattern(word):
+    """Match the whole word, even when it starts or ends with a symbol (for example `a$$`)."""
+    return r"(?<!\w)" + re.escape(word) + r"(?!\w)"
+
+
 class ModerationFilter:
-    def __init__(self):
-        self.taboo_words = json_store.read(TABOO_FILE, [])
+    """Find and mask taboo words. The list is read on every call, so SU edits apply at once."""
 
-    # scan the comment check if exist the taboo word
+    @property
+    def taboo_words(self):
+        return json_store.read(TABOO_FILE, [])
+
     def scan_text(self, text):
-        for item in self.taboo_words:
-            word = item["word"]
-            if re.search(r"\b" + re.escape(word) + r"\b", text, re.IGNORECASE):
-                return True
+        """Return True if the text holds at least one taboo word."""
+        return any(
+            re.search(_pattern(item["word"]), text, re.IGNORECASE) for item in self.taboo_words
+        )
 
-        return False
-
-    # scan the comment check how many taboo word
     def count_taboo(self, text):
-        count = 0
+        """Return how many taboo words the text holds, counting each use."""
+        return sum(
+            len(re.findall(_pattern(item["word"]), text, re.IGNORECASE))
+            for item in self.taboo_words
+        )
 
-        if not self.scan_text(text):
-            return count
-
-        for item in self.taboo_words:
-            word = item["word"]
-            matches = re.findall(
-                r"\b" + re.escape(word) + r"\b",
-                text,
-                re.IGNORECASE
-            )
-            count += len(matches)
-
-        return count
-
-    # replace the taboo word with *
     def mask_words(self, text):
+        """Replace each taboo word with one `*` per character."""
         for item in self.taboo_words:
-            word = item["word"]
-            pattern = r"\b" + re.escape(word) + r"\b"
-            text = re.sub(pattern, "*", text, flags=re.IGNORECASE)
-
+            text = re.sub(
+                _pattern(item["word"]),
+                lambda match: "*" * len(match.group(0)),
+                text,
+                flags=re.IGNORECASE,
+            )
         return text

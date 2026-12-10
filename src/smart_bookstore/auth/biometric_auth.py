@@ -124,7 +124,12 @@ class BiometricAuth:
 
         if face_id is not None and voice_id is not None and face_id != voice_id:
             self._log(
-                face_present, voice_present, face_rec, voice_rec, AuthOutcome.MODALITY_MISMATCH, None
+                face_present,
+                voice_present,
+                face_rec,
+                voice_rec,
+                AuthOutcome.MODALITY_MISMATCH,
+                None,
             )
             return "Identity mismatch, please try again"
 

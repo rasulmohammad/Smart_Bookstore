@@ -1,62 +1,39 @@
-from . import json_store
+from . import ORDER_LIST_FILE, json_store
 
 
 class OrderListPolicy:
-    def __init__(self):
-        self.order_list = json_store.read("order_list", [])
+    """Keep the to-order and no-order lists from each book's average rating.
+
+    Every call reads the file again, so a long-lived instance never works from stale data.
+    """
+
+    @property
+    def order_list(self):
+        return json_store.read(ORDER_LIST_FILE, [])
 
     def evaluate_book(self, book_id):
+        """Put the book on the to-order list (average above 4) or no-order list (below 2)."""
         books = json_store.read("books", [])
-
-        for book in books:
-            if book["book_id"] == book_id:
-                res = book["avg_rating"]
-                break
-        else:
+        book = next((b for b in books if b["book_id"] == book_id), None)
+        if book is None or book.get("avg_rating") is None:
             return False
 
-        to_order = False
-        no_order = False
+        rating = book["avg_rating"]
+        to_order = rating > 4
+        no_order = rating < 2
 
-        if res > 4:
-            to_order = True
-            no_order = False
-        elif res < 2:
-            to_order = False
-            no_order = True
-
-        # check if book already exists in order list
-        for item in self.order_list:
-            if item["book_id"] == book_id:
-                item["to_order"] = to_order
-                item["no_order"] = no_order
-                break
+        order_list = self.order_list
+        item = next((i for i in order_list if i["book_id"] == book_id), None)
+        if item is None:
+            order_list.append({"book_id": book_id, "to_order": to_order, "no_order": no_order})
         else:
-            data = {
-                "book_id": book_id,
-                "to_order": to_order,
-                "no_order": no_order
-            }
-            self.order_list.append(data)
-
-        json_store.write("order_list", self.order_list)
-
+            item["to_order"] = to_order
+            item["no_order"] = no_order
+        json_store.write(ORDER_LIST_FILE, order_list)
         return True
 
     def get_to_order(self):
-        res = []
-
-        for item in self.order_list:
-            if item["to_order"]:
-                res.append(item["book_id"])
-
-        return res
+        return [item["book_id"] for item in self.order_list if item["to_order"]]
 
     def get_no_order(self):
-        res = []
-
-        for item in self.order_list:
-            if item["no_order"]:
-                res.append(item["book_id"])
-
-        return res
+        return [item["book_id"] for item in self.order_list if item["no_order"]]
