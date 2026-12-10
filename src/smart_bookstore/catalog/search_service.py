@@ -19,6 +19,12 @@ class Book(TypedDict):
     cover_path: str | None
     avg_rating: float | None
     is_active: NotRequired[bool]  # False after the SU removes the book; missing means active
+    # Filled by the seeded catalog; older records do not have them.
+    page_count: NotRequired[int | None]
+    external_rating: NotRequired[float | None]  # Open Library, never copied to avg_rating
+    external_ratings_count: NotRequired[int]
+    openlibrary_key: NotRequired[str]
+    description: NotRequired[str]
 
 
 class SearchService:

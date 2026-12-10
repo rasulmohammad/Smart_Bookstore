@@ -1,4 +1,6 @@
+import os
 from base64 import b64encode
+from pathlib import Path
 
 import pytest
 
@@ -101,3 +103,55 @@ def test_unreadable_upload_preserves_text_search(catalog_store):
     result = controller.search("keys", image_data="data:image/png;base64,@@@@")
     assert result == {"ok": False, "error": "The image upload could not be read."}
     assert [book["book_id"] for book in controller.search("keys")["books"]] == [20]
+
+
+def _with_cover(store, path):
+    books = store.read("books")
+    books[0]["cover_path"] = path
+    store.write("books", books)
+
+
+@pytest.mark.parametrize(("name", "mime"), [("a.jpg", "image/jpeg"), ("a.png", "image/png")])
+def test_books_carry_the_cover_as_a_data_uri(catalog_store, name, mime):
+    cover = catalog_store.data_dir / "covers" / name
+    cover.parent.mkdir()
+    cover.write_bytes(b"picture")
+    _with_cover(catalog_store, f"covers/{name}")
+    controller = CatalogController(store=catalog_store)
+    expected = f"data:{mime};base64,{b64encode(b'picture').decode()}"
+
+    assert controller.search("stars")["books"][0]["cover_url"] == expected
+    assert controller.open_book(30)["book"]["cover_url"] == expected
+    picks = controller.top_picks()["books"]  # book 30 now leads: it has the only view
+    assert [book["cover_url"] for book in picks[:2]] == [expected, None]
+    assert "cover_url" not in catalog_store.read("books")[0]
+
+
+@pytest.mark.parametrize("path", [None, "covers/missing.jpg", "../outside.jpg"])
+def test_cover_url_is_null_when_there_is_no_usable_file(catalog_store, path):
+    (catalog_store.data_dir.parent / "outside.jpg").write_bytes(b"private")
+    _with_cover(catalog_store, path)
+
+    books = CatalogController(store=catalog_store).search("stars")["books"]
+
+    assert books[0]["cover_url"] is None
+
+
+def test_cover_is_read_again_only_after_the_file_changes(catalog_store, monkeypatch):
+    cover = catalog_store.data_dir / "a.jpg"
+    cover.write_bytes(b"first")
+    os.utime(cover, ns=(1_000_000_000, 1_000_000_000))
+    _with_cover(catalog_store, "a.jpg")
+    controller = CatalogController(store=catalog_store)
+    reads = []
+    read_bytes = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: reads.append(self) or read_bytes(self))
+
+    first = controller.search("stars")["books"][0]["cover_url"]
+    assert controller.search("stars")["books"][0]["cover_url"] == first
+    assert len(reads) == 1
+
+    cover.write_bytes(b"second")
+    os.utime(cover, ns=(2_000_000_000, 2_000_000_000))
+    assert controller.search("stars")["books"][0]["cover_url"] != first
+    assert len(reads) == 2
